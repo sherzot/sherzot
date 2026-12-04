@@ -45,18 +45,13 @@ Selected engineering projects. Planned architecture is not presented as live pro
 
 ![Engineering Framework — AI coding quality standards](assets/framework-card.svg)
 
-<details>
-<summary><strong>More projects</strong></summary>
+### More projects
 
-| Project | Focus |
-| --- | --- |
-| [JobMatcher Platform](https://github.com/sherzot/jobmatcher-platform) | Career workflows for Japan and Uzbekistan |
-| [TrustFlow CRM](https://github.com/sherzot/TrustFlowCRM) | CRM and business workflow modeling |
-| [Notion Mini](https://github.com/sherzot/Notion) | Productivity and messaging integrations |
+![Other projects: JobMatcher Platform, TrustFlow CRM, Notion Mini, and Sophia](assets/more-projects.svg)
 
-**Sophia** — knowledge retrieval architecture concept, not presented as a deployed product.
+[**JobMatcher Platform**](https://github.com/sherzot/jobmatcher-platform) · [**TrustFlow CRM**](https://github.com/sherzot/TrustFlowCRM) · [**Notion Mini**](https://github.com/sherzot/Notion)
 
-</details>
+<sub>Sophia is a knowledge retrieval architecture concept, not a deployed product.</sub>
 
 ## Technology
 
@@ -64,15 +59,15 @@ Selected engineering projects. Planned architecture is not presented as live pro
 
 ## Engineering mindset
 
-**Design for change. Secure by default. Verify before shipping.**
+![Engineering mindset: design for change, security by default, verification before shipping](assets/engineering-mindset.svg)
 
 `Clean Architecture` · `DDD` · `Least Privilege` · `Human Approval` · `Testing & CI`
-
-I value pragmatic trade-offs, explicit domain boundaries and reproducible verification over unnecessary complexity.
 
 
 
 ## Activity
+
+![GitHub activity: build, ship and improve](assets/activity-header.svg)
 
 <div align="center">
 
@@ -82,7 +77,7 @@ I value pragmatic trade-offs, explicit domain boundaries and reproducible verifi
 <img alt="Public GitHub repository metrics" src="https://raw.githubusercontent.com/sherzot/sherzot/metrics/dashboard-dark.svg" width="100%" />
 </picture>
 
-### Contribution activity animation
+![Contribution activity: consistency in motion](assets/contribution-header.svg)
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/sherzot/sherzot/output/github-contribution-grid-snake-dark.svg" />
