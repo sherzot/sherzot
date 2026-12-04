@@ -1,16 +1,266 @@
-## Hi there 👋
+<div align="center">
 
-<!--
-**sherzot/sherzot** is a ✨ _special_ ✨ repository because its `README.md` (this file) appears on your GitHub profile.
+<img src="https://capsule-render.vercel.app/api?type=rect&amp;color=0%3A0D1117%2C100%3A14532D&amp;height=180&amp;text=SHERZOT+MUSURMONOV&amp;fontSize=38&amp;fontColor=39FF14&amp;desc=FULL-STACK+ENGINEERING+%2F+AI+SYSTEMS&amp;descSize=17&amp;descAlignY=72" alt="Sherzot Musurmonov — Full-Stack Engineering / AI Systems" width="100%" />
 
-Here are some ideas to get you started:
+# Sherzot Musurmonov
 
-- 🔭 I’m currently working on ...
-- 🌱 I’m currently learning ...
-- 👯 I’m looking to collaborate on ...
-- 🤔 I’m looking for help with ...
-- 💬 Ask me about ...
-- 📫 How to reach me: ...
-- 😄 Pronouns: ...
-- ⚡ Fun fact: ...
+**Full-Stack Engineer · Software Architecture · AI Systems**
+
+<img src="https://readme-typing-svg.demolab.com/?font=Fira+Code&amp;size=19&amp;pause=1100&amp;color=2EA043&amp;center=true&amp;vCenter=true&amp;width=680&amp;lines=Build+with+purpose.%3BClean+Architecture+%2B+DDD%3BAI+Agents+%2B+MCP+%2B+RAG%3BCloud-native+engineering" alt="Engineering focus: architecture, AI agents and cloud systems" />
+
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-14532D?style=for-the-badge&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/sherzot-musurmonov-a8a6ba279/) [![Portfolio](https://img.shields.io/badge/Portfolio-14532D?style=for-the-badge&logo=netlify&logoColor=white)](https://sherdev.netlify.app/) [![GitHub](https://img.shields.io/badge/GitHub-14532D?style=for-the-badge&logo=github&logoColor=white)](https://github.com/sherzot)
+
+[Stack](#technology-stack) · [Projects](#featured-projects) · [Architecture](#architecture--governance) · [Activity](#github-analytics)
+
+</div>
+
+## 01 / About
+
+I build software with a focus on maintainability, security, and clear architectural boundaries. My interests span full-stack development, enterprise architecture, cloud infrastructure, and AI-native systems.
+
+I am developing my expertise in technical design, engineering governance, and technical leadership while maintaining a hands-on engineering approach.
+
+<details>
+<summary>日本語 — Japanese</summary>
+
+保守性・セキュリティ・明確なアーキテクチャ境界を重視したソフトウェア開発に取り組んでいます。フルスタック開発、エンタープライズアーキテクチャ、クラウド基盤、AIネイティブシステムに関心があります。
+
+実装力を維持しながら、技術設計、エンジニアリングガバナンス、テクニカルリーダーシップの専門性を高めています。
+
+</details>
+
+<details>
+<summary>O‘zbekcha — Uzbek</summary>
+
+Dasturiy tizimlarni ishlab chiqishda maintainability, xavfsizlik va aniq arxitektura chegaralariga e’tibor beraman. Full-stack development, enterprise architecture, cloud infrastructure va AI-native tizimlarga qiziqaman.
+
+Amaliy engineering tajribasini saqlagan holda texnik dizayn, engineering governance va technical leadership bo‘yicha bilimlarimni rivojlantiraman.
+
+</details>
+
+## Technology Stack
+
+<div align="center">
+
+**Backend**
+
+<img src="https://skillicons.dev/icons?i=go,nodejs,nestjs,php,laravel,kotlin,spring&amp;perline=7&amp;theme=dark" alt="Go, Node.js, NestJS, PHP, Laravel, Kotlin, Spring Boot" />
+
+**Frontend**
+
+<img src="https://skillicons.dev/icons?i=ts,react,nextjs,tailwind&amp;theme=dark" alt="TypeScript, React, Next.js, Tailwind CSS" />
+
+**Cloud & DevOps**
+
+<img src="https://skillicons.dev/icons?i=aws,docker,kubernetes,githubactions,linux,nginx&amp;theme=dark" alt="AWS, Docker, Kubernetes, GitHub Actions, Linux, Nginx" />
+
+**Data & AI**
+
+<img src="https://skillicons.dev/icons?i=postgres,redis,supabase&amp;theme=dark" alt="PostgreSQL, Redis, Supabase" />
+
+`pgvector` · `MCP` · `RAG` · `AI Agents`
+
+</div>
+
+## Featured Projects
+
+Selected portfolio · project scope and design direction, not verified production capabilities.
+
+### 01 · NEXORA
+
+**Enterprise AI Agent Platform** · [Repository](https://github.com/sherzot/nexora)
+
+<details>
+<summary>Technical details / 技術詳細</summary>
+
+- Architectural direction: Go, modular monolith, explicit domain boundaries and adapter-based integrations.
+- Agent execution: orchestration, MCP tool integration, durable workflow design and human approval.
+- Governance: architecture decision records (ADRs), authorization boundaries, sandbox isolation and auditable execution.
+- Design trade-off: keep core policy ownership separate from orchestration infrastructure.
+
+日本語：AIエージェントの実行基盤とガバナンスを重視したプラットフォーム。  
+O‘zbekcha: AI agentlar ijrosi, boshqaruvi va xavfsiz integratsiyasiga yo‘naltirilgan platforma.
+
+</details>
+
+### 02 · Enterprise Engineering Framework
+
+**Engineering Governance for AI Coding Agents**
+
+<details>
+<summary>Technical details / 技術詳細</summary>
+
+- Scope: structured engineering workflows, architecture documentation, implementation planning and review gates.
+- Design focus: explicit acceptance criteria, reproducible verification, traceable decisions and controlled changes.
+- Principle: AI-generated changes should meet the same evidence and quality standards as human-authored changes.
+
+日本語：AIコーディングエージェント向けの開発標準と品質管理。  
+O‘zbekcha: AI coding agentlar uchun engineering standartlari va sifat nazorati.
+
+</details>
+
+### 03 · AI Business Concierge
+
+**Multi-Tenant AI-Native SaaS** · [Repository](https://github.com/sherzot/ai-business-concierge)
+
+<details>
+<summary>Technical details / 技術詳細</summary>
+
+- Scope: business workflows, document retrieval and AI-assisted productivity for small and medium businesses.
+- Technology direction: Supabase, PostgreSQL, pgvector and API-based integrations.
+- Architecture focus: tenant isolation, retrieval with source attribution, usage accounting and authorization.
+- Design trade-off: balance retrieval quality, response latency and operational cost.
+
+日本語：中小企業向けのマルチテナントAI業務支援SaaS。  
+O‘zbekcha: kichik va o‘rta biznes uchun multi-tenant AI SaaS.
+
+</details>
+
+### 04 · Sophia
+
+**AI Knowledge Management & RAG**
+
+<details>
+<summary>Technical details / 技術詳細</summary>
+
+- Scope: organizational knowledge discovery and AI-assisted retrieval.
+- Architecture direction: ingestion adapters, document normalization, semantic indexing and retrieval.
+- Design focus: permission-aware access, provenance, knowledge lifecycle and human review.
+
+日本語：組織内ナレッジの検索・活用を支援するAIシステム。  
+O‘zbekcha: tashkilot bilimlarini izlash va foydalanishga yordam beruvchi AI tizimi.
+
+</details>
+
+### 05 · JobMatcher Platform
+
+**AI-Assisted Career Operating System — Japan & Uzbekistan** · [Repository](https://github.com/sherzot/jobmatcher-platform)
+
+<details>
+<summary>Technical details / 技術詳細</summary>
+
+- Scope: career and employment workflows across Japanese and Uzbek markets.
+- Engineering focus: localization, domain modeling and AI-assisted matching.
+- Design considerations: explainable recommendations, personal-data protection and user control.
+
+日本語：日本・ウズベキスタン向けのAIキャリア支援プラットフォーム。  
+O‘zbekcha: Yaponiya va O‘zbekiston bozorlari uchun AI karyera platformasi.
+
+</details>
+
+### 06 · TrustFlow CRM
+
+**Customer Relationship Management** · [Repository](https://github.com/sherzot/TrustFlowCRM)
+
+<details>
+<summary>Technical details / 技術詳細</summary>
+
+- Portfolio focus: customer relationship management and business workflow modeling.
+- Architecture considerations: consistent domain state, access control and maintainable business logic.
+
+日本語：顧客関係管理と業務フローを対象としたCRMプロジェクト。  
+O‘zbekcha: mijozlar bilan munosabatlar va biznes jarayonlarini boshqarishga qaratilgan CRM.
+
+</details>
+
+### 07 · Notion Mini
+
+**AI-Assisted Productivity** · [Repository](https://github.com/sherzot/Notion)
+
+<details>
+<summary>Technical details / 技術詳細</summary>
+
+- Stack: Laravel 12, Next.js, PostgreSQL and Telegram.
+- Engineering focus: productivity workflows, backend/frontend integration and messaging interfaces.
+- Design considerations: clear API contracts, reliable persistence and secure integration boundaries.
+
+日本語：AIを活用した生産性向上ツール。  
+O‘zbekcha: AI yordamida produktivlikni oshirishga qaratilgan loyiha.
+
+</details>
+
+## Architecture & Governance
+
+`Clean Architecture` · `DDD` · `ADRs` · `Secure by Design` · `Human Oversight`
+
+<details>
+<summary>Engineering principles, trade-offs and reference architecture</summary>
+
+
+- **Architecture first:** make boundaries, dependencies, and trade-offs explicit.
+- **Security by design:** consider authorization, isolation, and trust boundaries early.
+- **Evidence over assumptions:** validate behavior with tests and reproducible checks.
+- **Operational readiness:** consider deployment, monitoring, and failure recovery.
+- **Responsible AI:** retain human oversight for consequential decisions.
+
+
+These are engineering practices I prioritize; applicability depends on each project's requirements and maturity.
+
+| Discipline | Approach | Trade-off |
+| --- | --- | --- |
+| Domain modeling | DDD, bounded contexts, explicit invariants | Modeling effort vs. long-term clarity |
+| Application architecture | Clean Architecture, ports and adapters | Abstraction cost vs. replaceability |
+| Distributed workflows | Idempotency, durable execution, retries | Reliability vs. operational complexity |
+| Data architecture | Relational integrity, migrations, vector retrieval | Consistency vs. retrieval flexibility |
+| AI systems | Tool contracts, RAG, evaluation, human approval | Autonomy vs. controllability |
+| Security | Least privilege, isolation, input validation | Usability vs. risk reduction |
+| Delivery | ADRs, automated tests, review gates, CI/CD | Delivery speed vs. verification depth |
+
+### Conceptual AI system architecture
+
+```text
+Client → Policy → Agent orchestration
+                   ├─ Tool adapters
+                   ├─ Retrieval → Knowledge store
+                   └─ Human approval
+Policy + orchestration → Audit & observability
+```
+
+*Illustrative reference architecture, not a disclosure of any project's internal topology.*
+
+### AI Engineering Ecosystem
+
+Agent orchestration · MCP · RAG · structured tool contracts · evaluation · human-in-the-loop workflows · observability
+
+### Security & Quality
+
+- Treat model output and retrieved content as untrusted inputs.
+- Enforce authorization outside the model; scope tool access to the minimum necessary privileges.
+- Use explicit approval boundaries for consequential operations.
+- Prefer reproducible tests, documented decisions and reviewable changes.
+
+
+</details>
+
+## GitHub Analytics
+
+<div align="center">
+
+<img width="48%" src="https://github-readme-stats.vercel.app/api?username=sherzot&amp;show_icons=true&amp;theme=dark&amp;bg_color=0D1117&amp;title_color=39FF14&amp;icon_color=39FF14&amp;text_color=C9D1D9&amp;hide_border=true" alt="GitHub statistics" />
+<img width="46%" src="https://github-readme-stats.vercel.app/api/top-langs/?username=sherzot&amp;layout=compact&amp;theme=dark&amp;bg_color=0D1117&amp;title_color=39FF14&amp;text_color=C9D1D9&amp;hide_border=true" alt="Repository language distribution" />
+
+</div>
+
+<!-- Snake: uncomment the picture block after the workflow creates the output branch.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/sherzot/sherzot/output/github-contribution-grid-snake-dark.svg" />
+  <img alt="Contribution snake animation" src="https://raw.githubusercontent.com/sherzot/sherzot/output/github-contribution-grid-snake.svg" />
+</picture>
 -->
+
+<details>
+<summary>Continuous learning</summary>
+
+System design · Distributed systems · AI engineering · Cloud security · Technical leadership
+
+</details>
+
+---
+
+<div align="center">
+
+**Never stop learning. Build with purpose. Engineer for the long term.**
+
+[Repositories](https://github.com/sherzot?tab=repositories) · [LinkedIn](https://www.linkedin.com/in/sherzot-musurmonov-a8a6ba279/) · [Portfolio](https://sherdev.netlify.app/)
+
+</div>
