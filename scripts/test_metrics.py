@@ -1,9 +1,9 @@
-"""No network required: regression tests for the Terminal Green SVG generator."""
+"""Offline regressions for public GitHub analytics and the unified profile theme."""
 import collections
 import datetime as dt
 import unittest
 import xml.etree.ElementTree as ET
-from generate_metrics import generate, render_dashboard, streaks
+from generate_metrics import COLORS, THEMES, generate, render_dashboard, streaks
 
 
 class MetricsTests(unittest.TestCase):
@@ -45,6 +45,29 @@ class MetricsTests(unittest.TestCase):
         svg = render_dashboard((self.repos, collections.Counter({'PHP': 50, 'Go': 50}), self.days, self.start, self.today), 'dark')
         self.assertIn('50.0%', svg)
         self.assertIn('FORKS + ARCHIVED EXCLUDED', svg)
+
+
+    def test_profile_theme_matches_visual_assets(self):
+        self.assertEqual(THEMES['dark'], ('#0B1020', '#F8FAFC', '#5EEAD4', '#3A6966'))
+        self.assertEqual(THEMES['light'], ('#F4F8FA', '#102335', '#0F766E', '#BDD6DB'))
+        self.assertEqual(COLORS[:2], ['#0F766E', '#059669'])
+        for theme in THEMES:
+            svg = render_dashboard((self.repos, collections.Counter({'Go': 200}), self.days, self.start, self.today), theme)
+            self.assertIn('dashboard-bg', svg)
+            self.assertIn('Arial, Helvetica, sans-serif', svg)
+            self.assertIn(THEMES[theme][2], svg)
+            self.assertNotIn('#39ff14', svg.lower())
+            ET.fromstring(svg)
+
+    def test_public_commit_counts_are_not_relabelled_total_contributions(self):
+        artifacts = generate((self.repos, collections.Counter({'Go': 200}), self.days, self.start, self.today))
+        for theme in THEMES:
+            svg = artifacts[f'dashboard-{theme}.svg']
+            self.assertIn('Public commits (365d)', svg)
+            self.assertIn('Commit contributions', svg)
+            self.assertIn('PUBLIC REPOSITORIES  /  365 UTC DAYS', svg)
+            self.assertIn('>5</text>', svg)
+            self.assertNotIn('Total GitHub contributions', svg)
 
 
 if __name__ == '__main__':
