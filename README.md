@@ -12,9 +12,28 @@ Building maintainable software, secure cloud systems and AI-assisted engineering
 [![LinkedIn](https://img.shields.io/badge/LINKEDIN-0F766E?style=for-the-badge&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/sherzot-musurmonov-a8a6ba279/)
 [![Repositories](https://img.shields.io/badge/REPOSITORIES-0F766E?style=for-the-badge&logo=github&logoColor=white)](https://github.com/sherzot?tab=repositories)
 
-[Featured work](#featured-work) · [Technology](#technology) · [Engineering mindset](#engineering-mindset) · [Activity](#activity)
+[About me](#about-me) · [Featured work](#featured-work) · [Technology](#technology) · [Engineering mindset](#engineering-mindset) · [Activity](#activity)
 
 </div>
+
+## About me
+
+I'm a **Full-Stack Engineer based in Tokyo, Japan**, building software across backend systems, modern web applications, cloud infrastructure, and AI-native products.
+
+My work combines **hands-on implementation and architecture thinking** — from APIs and data modeling to secure integrations, automated verification, and maintainable delivery. I care about building systems that teams can understand, operate, and evolve.
+
+**What drives my engineering:** clear domain boundaries · practical security · Clean Architecture & DDD · cloud-native delivery · AI agents, MCP & RAG.
+
+**Where I'm heading:** growing into technical leadership and system architecture while continuing to write, review, and ship code.
+
+<details>
+<summary><strong>Read in 日本語 / O‘zbekcha</strong></summary>
+
+**日本語:** 東京を拠点に、バックエンド・フロントエンド・クラウド・AIシステムの開発に取り組むフルスタックエンジニアです。保守性、セキュリティ、明確な責務分離と検証可能な開発を大切にしています。
+
+**O‘zbekcha:** Tokioda faoliyat yurituvchi full-stack engineer sifatida backend, frontend, cloud va AI tizimlari ustida ishlayman. Xavfsizlik, aniq arxitektura chegaralari va sifatli engineering jarayonlariga e’tibor beraman.
+
+</details>
 
 ## Featured work
 
@@ -51,14 +70,7 @@ Selected engineering projects. Planned architecture is not presented as live pro
 
 I value pragmatic trade-offs, explicit domain boundaries and reproducible verification over unnecessary complexity.
 
-<details>
-<summary><strong>About me — 日本語 / O‘zbekcha</strong></summary>
 
-**日本語:** 東京を拠点に、バックエンド・フロントエンド・クラウド・AIシステムの開発に取り組むフルスタックエンジニアです。保守性、セキュリティ、明確な責務分離と検証可能な開発を大切にしています。
-
-**O‘zbekcha:** Tokioda faoliyat yurituvchi full-stack engineer sifatida backend, frontend, cloud va AI tizimlari ustida ishlayman. Xavfsizlik, aniq arxitektura chegaralari va sifatli engineering jarayonlariga e’tibor beraman.
-
-</details>
 
 ## Activity
 
