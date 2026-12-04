@@ -111,6 +111,67 @@ def render(title, rows, theme, footer, bars=None):
     return '\n'.join(parts)+'\n'
 
 
+
+def render_dashboard(data, theme):
+    """Render one aligned, accessible SVG dashboard using verified public aggregates."""
+    repos, languages, days, start, today = data
+    bg, fg, accent, border = THEMES[theme]
+    surface = '#111a13' if theme == 'dark' else '#f6fdf7'
+    muted = '#8b949e' if theme == 'dark' else '#57606a'
+    track = '#25332a' if theme == 'dark' else '#dcefe0'
+    current, longest = streaks(days, start, today)
+    total = sum(languages.values())
+    top = languages.most_common(5)
+    other = total - sum(count for _, count in top)
+    if other:
+        top.append(('Other', other))
+
+    def text(x, y, content, *, size=18, color=None, anchor='start', weight='normal'):
+        return (f'<text x="{x}" y="{y}" fill="{color or fg}" font-size="{size}" '
+                f'font-weight="{weight}" text-anchor="{anchor}">{html.escape(str(content))}</text>')
+
+    def panel(x, y, w, h):
+        return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="16" fill="{surface}" stroke="{border}"/>'
+
+    parts = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 450" width="1000" height="450" role="img" aria-labelledby="dashboard-title dashboard-desc">',
+             '<title id="dashboard-title">GitHub Engineering Analytics</title>',
+             '<desc id="dashboard-desc">Public repository, language, and commit activity statistics over the last 365 UTC days.</desc>',
+             f'<rect width="1000" height="450" rx="18" fill="{bg}"/>',
+             '<g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">',
+             text(30, 41, 'GITHUB / ENGINEERING ANALYTICS', size=25, color=accent, weight='bold'),
+             text(970, 39, 'PUBLIC DATA', size=13, color=muted, anchor='end'),
+             panel(24, 66, 454, 160), panel(24, 240, 454, 170), panel(492, 66, 484, 344),
+             text(46, 102, 'Engineering Stats', size=22, color=accent, weight='bold'),
+             text(46, 271, 'Commit Activity', size=22, color=accent, weight='bold'),
+             text(516, 102, 'Top Languages', size=22, color=accent, weight='bold')]
+    stat_rows = [('Public repositories', len(repos)),
+                 ('Repository stars', sum(repo['stargazers_count'] for repo in repos)),
+                 ('Public commits (365d)', sum(days.values()))]
+    for i, (label, value) in enumerate(stat_rows):
+        y = 140 + 35 * i
+        parts.extend([text(46, y, label, size=17), text(450, y, value, size=18, color=accent, anchor='end', weight='bold')])
+    activity_rows = [('Current streak (days)', current),
+                     ('Longest streak (days)', longest),
+                     ('Active days (365d)', sum(value > 0 for value in days.values())),
+                     ('Commit contributions', sum(days.values()))]
+    for i, (label, value) in enumerate(activity_rows):
+        y = 301 + 30 * i
+        parts.extend([text(46, y, label, size=16), text(450, y, value, size=17, color=accent, anchor='end', weight='bold')])
+    if not total:
+        parts.append(text(516, 157, 'No eligible language data', size=17, color=muted))
+    else:
+        for i, (name, byte_count) in enumerate(top):
+            y = 141 + 43 * i
+            ratio = byte_count / total
+            parts.extend([text(516, y, name, size=17),
+                          text(950, y, f'{ratio:.1%}', size=17, color=accent, anchor='end'),
+                          f'<rect x="516" y="{y+10}" width="434" height="7" rx="3" fill="{track}"/>',
+                          f'<rect x="516" y="{y+10}" width="{434 * ratio:.3f}" height="7" rx="3" fill="{COLORS[i]}"/>'])
+    parts.extend([text(30, 438, 'PUBLIC REPOSITORIES  /  365 UTC DAYS', size=11, color=muted),
+                  text(970, 438, 'FORKS + ARCHIVED EXCLUDED FROM LANGUAGES', size=11, color=muted, anchor='end'),
+                  '</g></svg>'])
+    return '\n'.join(parts) + '\n'
+
 def generate(data):
     repos, languages, days, start, today = data
     current,longest = streaks(days,start,today)
@@ -124,7 +185,9 @@ def generate(data):
         'github-stats':('Engineering Stats',[('Public repositories',len(repos)),('Stars on public repositories',sum(r['stargazers_count'] for r in repos)),('Public commit contributions',sum(days.values()))],'Public data | commits: last 365 UTC days',None),
         'top-languages':('Top Languages',langrows,'Code bytes | excludes forks and archived repositories',bars),
         'activity':('Commit Activity',[('Current streak (days)',current),('Longest streak (days)',longest),('Active days',sum(v>0 for v in days.values())),('Commit contributions',sum(days.values()))],'Public commit activity | last 365 UTC days',None)}
-    return {f'{name}-{theme}.svg':render(title,rows,theme,footer,b) for name,(title,rows,footer,b) in cards.items() for theme in THEMES}
+    artifacts = {f'{name}-{theme}.svg':render(title,rows,theme,footer,b) for name,(title,rows,footer,b) in cards.items() for theme in THEMES}
+    artifacts.update({f'dashboard-{theme}.svg':render_dashboard(data, theme) for theme in THEMES})
+    return artifacts
 
 
 def main():
