@@ -241,12 +241,20 @@ Agent orchestration · MCP · RAG · structured tool contracts · evaluation · 
 
 </div>
 
-<!-- Snake: uncomment the picture block after the workflow creates the output branch.
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/sherzot/sherzot/output/github-contribution-grid-snake-dark.svg" />
-  <img alt="Contribution snake animation" src="https://raw.githubusercontent.com/sherzot/sherzot/output/github-contribution-grid-snake.svg" />
-</picture>
--->
+
+<h2 align="center">🐍 Contribution Snake</h2>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)"
+      srcset="https://raw.githubusercontent.com/sherzot/sherzot/output/github-contribution-grid-snake-dark.svg" />
+    <source media="(prefers-color-scheme: light)"
+      srcset="https://raw.githubusercontent.com/sherzot/sherzot/output/github-contribution-grid-snake.svg" />
+    <img alt="GitHub contribution snake animation"
+      src="https://raw.githubusercontent.com/sherzot/sherzot/output/github-contribution-grid-snake.svg" />
+  </picture>
+</p>
+
 
 <details>
 <summary>Continuous learning</summary>
