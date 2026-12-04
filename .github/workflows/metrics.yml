@@ -29,6 +29,9 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Run metrics unit tests
+        run: python -m unittest discover -s scripts -p 'test_metrics.py' -v
+
       - name: Generate analytics SVGs
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -45,7 +48,7 @@ jobs:
 
           expected = {
               f"{card}-{theme}.svg"
-              for card in ("github-stats", "top-languages", "activity")
+              for card in ("github-stats", "top-languages", "activity", "dashboard")
               for theme in ("light", "dark")
           }
 
@@ -59,7 +62,7 @@ jobs:
                   raise RuntimeError(f"Invalid SVG: {name}")
               print(f"PASS: {name}")
 
-          print("All 6 SVG artifacts validated")
+          print("All 8 SVG artifacts validated")
           PY
 
       - name: Publish analytics SVGs
