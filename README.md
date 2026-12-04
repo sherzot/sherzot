@@ -77,6 +77,8 @@ Selected engineering projects. Planned architecture is not presented as live pro
 <img alt="Public GitHub repository metrics" src="https://raw.githubusercontent.com/sherzot/sherzot/metrics/dashboard-dark.svg" width="100%" />
 </picture>
 
+<sub>Metrics use public-repository commit contributions for the last 365 UTC days and repository code bytes for language shares. GitHub's profile-wide contribution total may differ. Decorative banner charts are illustrative.</sub>
+
 ![Contribution activity: consistency in motion](assets/contribution-header.svg)
 
 <picture>

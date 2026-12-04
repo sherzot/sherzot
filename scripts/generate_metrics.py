@@ -15,8 +15,13 @@ import urllib.request
 import urllib.error
 
 API = 'https://api.github.com'
-THEMES = {'dark': ('#0d1117','#c9d1d9','#39ff14','#30363d'), 'light': ('#ffffff','#24292f','#116329','#d0d7de')}
-COLORS = ['#238636','#2ea043','#56d364','#7ee787','#16803c','#8b949e']
+# Shared profile theme tokens — align dynamic metrics with assets/*.svg.
+# Dark: deep navy + emerald. Light: pale neutral + restrained teal.
+THEMES = {
+    'dark': ('#0B1020', '#F8FAFC', '#5EEAD4', '#3A6966'),
+    'light': ('#F4F8FA', '#102335', '#0F766E', '#BDD6DB'),
+}
+COLORS = ['#0F766E', '#059669', '#10B981', '#34D399', '#5EEAD4', '#94A3B8']
 
 def request(path, token, payload=None):
     url = API + path
@@ -97,7 +102,7 @@ def render(title, rows, theme, footer, bars=None):
     height = 70 + len(rows)*31 + (24 if bars else 0)
     def txt(x,y,value,color=fg,size=14,anchor='start'):
         return f'<text x="{x}" y="{y}" fill="{color}" font-size="{size}" text-anchor="{anchor}">{html.escape(str(value))}</text>'
-    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="480" height="{height}" viewBox="0 0 480 {height}" role="img">',f'<title>{html.escape(title)}</title>',f'<rect x="1" y="1" width="478" height="{height-2}" rx="12" fill="{bg}" stroke="{border}"/>','<g font-family="monospace">',txt(20,30,title,accent,19)]
+    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="480" height="{height}" viewBox="0 0 480 {height}" role="img">',f'<title>{html.escape(title)}</title>',f'<rect x="1" y="1" width="478" height="{height-2}" rx="12" fill="{bg}" stroke="{border}"/>','<g font-family="Arial, Helvetica, sans-serif">',txt(20,30,title,accent,19)]
     y=58
     if bars:
         x=20
@@ -116,9 +121,9 @@ def render_dashboard(data, theme):
     """Render one aligned, accessible SVG dashboard using verified public aggregates."""
     repos, languages, days, start, today = data
     bg, fg, accent, border = THEMES[theme]
-    surface = '#111a13' if theme == 'dark' else '#f6fdf7'
-    muted = '#8b949e' if theme == 'dark' else '#57606a'
-    track = '#25332a' if theme == 'dark' else '#dcefe0'
+    surface = '#102335' if theme == 'dark' else '#FFFFFF'
+    muted = '#94A3B8' if theme == 'dark' else '#475569'
+    track = '#213547' if theme == 'dark' else '#DCEAE8'
     current, longest = streaks(days, start, today)
     total = sum(languages.values())
     top = languages.most_common(5)
@@ -136,8 +141,13 @@ def render_dashboard(data, theme):
     parts = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 450" width="1000" height="450" role="img" aria-labelledby="dashboard-title dashboard-desc">',
              '<title id="dashboard-title">GitHub Engineering Analytics</title>',
              '<desc id="dashboard-desc">Public repository, language, and commit activity statistics over the last 365 UTC days.</desc>',
-             f'<rect width="1000" height="450" rx="18" fill="{bg}"/>',
-             '<g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">',
+             ('<defs><linearGradient id="dashboard-bg" x1="0" y1="0" x2="1" y2="1">'
+              f'<stop offset="0" stop-color="{bg}"/>'
+              f'<stop offset="1" stop-color="{"#064E3B" if theme == "dark" else "#E8F5F1"}"/>'
+              '</linearGradient></defs>'),
+             '<rect width="1000" height="450" rx="18" fill="url(#dashboard-bg)"/>',
+             f'<rect width="7" height="450" rx="3.5" fill="{accent}"/>',
+             '<g font-family="Arial, Helvetica, sans-serif">',
              text(30, 41, 'GITHUB / ENGINEERING ANALYTICS', size=25, color=accent, weight='bold'),
              text(970, 39, 'PUBLIC DATA', size=13, color=muted, anchor='end'),
              panel(24, 66, 454, 160), panel(24, 240, 454, 170), panel(492, 66, 484, 344),
