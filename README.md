@@ -70,14 +70,13 @@ I value pragmatic trade-offs, explicit domain boundaries and reproducible verifi
 <img alt="Public GitHub repository metrics" src="https://raw.githubusercontent.com/sherzot/sherzot/metrics/dashboard-dark.svg" width="100%" />
 </picture>
 
-<details>
-<summary><strong>Contribution activity animation</strong></summary>
+### Contribution activity animation
+
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/sherzot/sherzot/output/github-contribution-grid-snake-dark.svg" />
 <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/sherzot/sherzot/output/github-contribution-grid-snake.svg" />
 <img alt="GitHub contribution snake" src="https://raw.githubusercontent.com/sherzot/sherzot/output/github-contribution-grid-snake.svg" />
 </picture>
-</details>
 
 **Build with purpose · Design for change · Verify before shipping**
 
