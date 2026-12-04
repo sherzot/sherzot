@@ -235,12 +235,13 @@ Agent orchestration · MCP · RAG · structured tool contracts · evaluation · 
 ## GitHub Analytics
 
 <div align="center">
-
-<img width="48%" src="https://github-readme-stats.vercel.app/api?username=sherzot&amp;show_icons=true&amp;theme=dark&amp;bg_color=0D1117&amp;title_color=39FF14&amp;icon_color=39FF14&amp;text_color=C9D1D9&amp;hide_border=true" alt="GitHub statistics" />
-<img width="46%" src="https://github-readme-stats.vercel.app/api/top-langs/?username=sherzot&amp;layout=compact&amp;theme=dark&amp;bg_color=0D1117&amp;title_color=39FF14&amp;text_color=C9D1D9&amp;hide_border=true" alt="Repository language distribution" />
-
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/sherzot/sherzot/metrics/dashboard-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/sherzot/sherzot/metrics/dashboard-light.svg" />
+    <img width="100%" alt="GitHub engineering analytics: public repositories, commit activity, and language distribution" src="https://raw.githubusercontent.com/sherzot/sherzot/metrics/dashboard-dark.svg" />
+  </picture>
+  <sub>Public GitHub data · Self-generated SVG · Daily updates · Light / Dark adaptive</sub>
 </div>
-
 
 <h2 align="center">🐍 Contribution Snake</h2>
 

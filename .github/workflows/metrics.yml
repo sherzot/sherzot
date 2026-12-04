@@ -2,6 +2,16 @@
 name: Generate GitHub Analytics
 
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/metrics.yml'
+      - 'scripts/**'
+      - 'README.md'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/metrics.yml'
+      - 'scripts/**'
   workflow_dispatch:
   schedule:
     - cron: '47 0 * * *'
@@ -29,6 +39,9 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Run metrics unit tests
+        run: python -m unittest discover -s scripts -p 'test_metrics.py' -v
+
       - name: Generate analytics SVGs
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -45,7 +58,7 @@ jobs:
 
           expected = {
               f"{card}-{theme}.svg"
-              for card in ("github-stats", "top-languages", "activity")
+              for card in ("github-stats", "top-languages", "activity", "dashboard")
               for theme in ("light", "dark")
           }
 
@@ -59,10 +72,11 @@ jobs:
                   raise RuntimeError(f"Invalid SVG: {name}")
               print(f"PASS: {name}")
 
-          print("All 6 SVG artifacts validated")
+          print("All 8 SVG artifacts validated")
           PY
 
       - name: Publish analytics SVGs
+        if: github.event_name != 'pull_request'
         uses: crazy-max/ghaction-github-pages@v4
         with:
           target_branch: metrics
