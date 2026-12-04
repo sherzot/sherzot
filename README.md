@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="https://capsule-render.vercel.app/api?type=rect&amp;color=0%3A0D1117%2C100%3A14532D&amp;height=180&amp;text=SHERZOT+MUSURMONOV&amp;fontSize=38&amp;fontColor=39FF14&amp;desc=FULL-STACK+ENGINEERING+%2F+AI+SYSTEMS&amp;descSize=17&amp;descAlignY=72" alt="Sherzot Musurmonov — Full-Stack Engineering / AI Systems" width="100%" />
+<img src="https://capsule-render.vercel.app/api?type=rect&amp;color=0%3A0D1117%2C100%3A14532D&amp;height=160&amp;text=BUILD+WITH+PURPOSE&amp;fontSize=34&amp;fontColor=39FF14&amp;desc=FULL-STACK+ENGINEERING+%2F+AI+SYSTEMS&amp;descSize=17&amp;descAlignY=72" alt="Build with purpose — Full-Stack Engineering / AI Systems" width="100%" />
 
 # Sherzot Musurmonov
 
-**Full-Stack Engineer · Software Architecture · AI Systems**
+**Full-Stack Engineer** · **Software Architecture** · **AI-Native Systems**
 
 <img src="https://readme-typing-svg.demolab.com/?font=Fira+Code&amp;size=19&amp;pause=1100&amp;color=2EA043&amp;center=true&amp;vCenter=true&amp;width=680&amp;lines=Build+with+purpose.%3BClean+Architecture+%2B+DDD%3BAI+Agents+%2B+MCP+%2B+RAG%3BCloud-native+engineering" alt="Engineering focus: architecture, AI agents and cloud systems" />
 
