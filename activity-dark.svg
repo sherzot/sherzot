@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="194" viewBox="0 0 480 194" role="img">
+<title>Commit Activity</title>
+<rect x="1" y="1" width="478" height="192" rx="12" fill="#0B1020" stroke="#3A6966"/>
+<g font-family="Arial, Helvetica, sans-serif">
+<text x="20" y="30" fill="#5EEAD4" font-size="19" text-anchor="start">Commit Activity</text>
+<text x="20" y="58" fill="#F8FAFC" font-size="14" text-anchor="start">Current streak (days)</text>
+<text x="460" y="58" fill="#5EEAD4" font-size="14" text-anchor="end">4</text>
+<text x="20" y="89" fill="#F8FAFC" font-size="14" text-anchor="start">Longest streak (days)</text>
+<text x="460" y="89" fill="#5EEAD4" font-size="14" text-anchor="end">6</text>
+<text x="20" y="120" fill="#F8FAFC" font-size="14" text-anchor="start">Active days</text>
+<text x="460" y="120" fill="#5EEAD4" font-size="14" text-anchor="end">74</text>
+<text x="20" y="151" fill="#F8FAFC" font-size="14" text-anchor="start">Commit contributions</text>
+<text x="460" y="151" fill="#5EEAD4" font-size="14" text-anchor="end">484</text>
+<text x="20" y="182" fill="#F8FAFC" font-size="10" text-anchor="start">Public commit activity | last 365 UTC days</text>
+</g></svg>
