@@ -27,10 +27,10 @@ type Profile struct {
 }
 
 type Projects struct {
-	SchemaVersion     int               `json:"schema_version"`
-	FeaturedIDs       []int64           `json:"featured_ids"`
-	InfrastructureIDs []int64           `json:"infrastructure_ids"`
-	Concepts          []json.RawMessage `json:"concepts"`
+	SchemaVersion     int              `json:"schema_version"`
+	FeaturedIDs       []int64          `json:"featured_ids"`
+	InfrastructureIDs []int64          `json:"infrastructure_ids"`
+	Concepts          []domain.Concept `json:"concepts"`
 }
 
 func (p Projects) Policy() domain.Policy {
@@ -52,7 +52,7 @@ func (p Profile) Validate() error {
 }
 
 func (p Projects) Validate() error {
-	if p.SchemaVersion != 1 || p.FeaturedIDs == nil || p.InfrastructureIDs == nil || p.Concepts == nil || len(p.Concepts) != 0 {
+	if p.SchemaVersion != 1 || p.FeaturedIDs == nil || p.InfrastructureIDs == nil || p.Concepts == nil || domain.ValidateConcepts(p.Concepts) != nil {
 		return errConfig
 	}
 	return p.Policy().Validate()
@@ -148,12 +148,19 @@ func Load(profilePath, projectsPath string) (Profile, Projects, error) {
 	if err = p.Validate(); err != nil {
 		return p, j, err
 	}
-	b, err = read(projectsPath)
+	j, err = LoadProjects(projectsPath)
+	return p, j, err
+}
+
+// LoadProjects supports offline preview without opening network configuration.
+func LoadProjects(path string) (Projects, error) {
+	var j Projects
+	b, err := read(path)
 	if err != nil {
-		return p, j, err
+		return j, err
 	}
 	if err = decode(b, &j, []string{"schema_version", "featured_ids", "infrastructure_ids", "concepts"}); err != nil {
-		return p, j, err
+		return j, err
 	}
-	return p, j, j.Validate()
+	return j, j.Validate()
 }

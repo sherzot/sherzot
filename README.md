@@ -39,6 +39,7 @@ My work combines **hands-on implementation and architecture thinking** — from 
 
 Selected engineering projects. Planned architecture is not presented as live production capability.
 
+<!-- PROFILE_SYNC:PROJECTS:START -->
 [![NEXORA — governed agent runtime foundations](assets/nexora-card.svg)](https://github.com/sherzot/nexora)
 
 [![AI Business Concierge — multi-tenant AI SaaS](assets/concierge-card.svg)](https://github.com/sherzot/ai-business-concierge)
@@ -52,6 +53,8 @@ Selected engineering projects. Planned architecture is not presented as live pro
 [**JobMatcher Platform**](https://github.com/sherzot/jobmatcher-platform) · [**TrustFlow CRM**](https://github.com/sherzot/TrustFlowCRM) · [**Notion Mini**](https://github.com/sherzot/Notion)
 
 <sub>Sophia is a knowledge retrieval architecture concept, not a deployed product.</sub>
+
+<!-- PROFILE_SYNC:PROJECTS:END -->
 
 ## Technology
 

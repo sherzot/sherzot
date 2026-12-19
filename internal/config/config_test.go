@@ -77,3 +77,23 @@ func TestDuplicateScanner(t *testing.T) {
 		}
 	}
 }
+
+func TestOwnerManagedConcepts(t *testing.T) {
+	j, e := LoadProjects(projectsPath)
+	if e != nil || len(j.Concepts) != 2 || j.Concepts[0].Key != "engineering-framework" || j.Concepts[1].Kind != "architecture_concept" {
+		t.Fatal("owner concepts", e)
+	}
+	empty := `{"schema_version":1,"featured_ids":[],"infrastructure_ids":[],"concepts":[]}`
+	if _, e := LoadProjects(file(t, empty)); e != nil {
+		t.Fatal("P1 empty configuration not compatible")
+	}
+	for _, raw := range []string{
+		`{"schema_version":1,"featured_ids":[],"infrastructure_ids":[],"concepts":[{"key":"a","title":"A","description":"B","kind":"owner_managed","url":"https://example.org"}]}`,
+		`{"schema_version":1,"featured_ids":[],"infrastructure_ids":[],"concepts":[{"key":"a","title":"A","description":"B","kind":"owner_managed"},{"key":"a","title":"A","description":"B","kind":"owner_managed"}]}`,
+		`{"schema_version":1,"featured_ids":[],"infrastructure_ids":[],"concepts":[{"key":"a","key":"b","title":"A","description":"B","kind":"owner_managed"}]}`,
+	} {
+		if _, e := LoadProjects(file(t, raw)); e == nil {
+			t.Fatal("invalid concept accepted")
+		}
+	}
+}

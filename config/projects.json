@@ -2,5 +2,18 @@
   "schema_version": 1,
   "featured_ids": [1409425295, 1149606151],
   "infrastructure_ids": [1483667098],
-  "concepts": []
+  "concepts": [
+    {
+      "key": "engineering-framework",
+      "title": "Engineering Framework",
+      "description": "Standards, reviews and accountable AI coding",
+      "kind": "owner_managed"
+    },
+    {
+      "key": "sophia",
+      "title": "Sophia",
+      "description": "Knowledge retrieval architecture concept, not a deployed product.",
+      "kind": "architecture_concept"
+    }
+  ]
 }
