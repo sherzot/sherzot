@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "owner": "sherzot",
+  "owner_id": 102805587,
+  "github_api_version": "2026-03-10",
+  "page_size": 100,
+  "max_pages": 100,
+  "request_timeout_seconds": 15,
+  "discovery_timeout_seconds": 120,
+  "max_attempts": 3,
+  "max_response_bytes": 8388608,
+  "max_repositories": 10000
+}

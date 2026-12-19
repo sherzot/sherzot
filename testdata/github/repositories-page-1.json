@@ -1,0 +1,68 @@
+[
+  {
+    "id": 1409425295,
+    "owner": {
+      "id": 102805587,
+      "login": "sherzot"
+    },
+    "name": "nexora",
+    "full_name": "sherzot/nexora",
+    "description": "fixture metadata",
+    "html_url": "https://github.com/sherzot/nexora",
+    "default_branch": "main",
+    "language": "Go",
+    "topics": [
+      "go",
+      "ai"
+    ],
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "fork": false,
+    "disabled": false
+  },
+  {
+    "id": 1149606151,
+    "owner": {
+      "id": 102805587,
+      "login": "sherzot"
+    },
+    "name": "ai-business-concierge",
+    "full_name": "sherzot/ai-business-concierge",
+    "description": "fixture metadata",
+    "html_url": "https://github.com/sherzot/ai-business-concierge",
+    "default_branch": "main",
+    "language": "Go",
+    "topics": [
+      "go",
+      "ai"
+    ],
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "fork": false,
+    "disabled": false
+  },
+  {
+    "id": 42,
+    "owner": {
+      "id": 102805587,
+      "login": "sherzot"
+    },
+    "name": "private-fixture",
+    "full_name": "sherzot/private-fixture",
+    "description": "PRIVATE_FIXTURE",
+    "html_url": "https://github.com/sherzot/private-fixture",
+    "default_branch": "main",
+    "language": "Go",
+    "topics": [
+      "go",
+      "ai"
+    ],
+    "visibility": "private",
+    "private": true,
+    "archived": false,
+    "fork": false,
+    "disabled": false
+  }
+]
