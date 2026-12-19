@@ -2,8 +2,11 @@ package render
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/sherzot/sherzot/internal/application"
@@ -12,12 +15,58 @@ import (
 const Start = "<!-- PROFILE_SYNC:PROJECTS:START -->\n"
 const End = "<!-- PROFILE_SYNC:PROJECTS:END -->\n"
 
+// These are the SHA-256 digests of the approved P2 README bytes through
+// START and from END onward, respectively. Pin the protected Markdown
+// context, not the changing project inventory. An owner edit outside the
+// managed region requires a new boundary review; do not silently re-anchor.
+const (
+	protectedPrefix = "c03e26a70aeb0628795877332b7c1ca7401c82b59953f956905e5c0c23bf621d"
+	protectedSuffix = "f6055d89ff60cab3567409f20e75b23e060b8cc836559b832170539bb35d2f33"
+)
+
 var ErrReadme = errors.New("invalid README markers")
 
+func matchesBoundary(b []byte, want string) bool {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:]) == want
+}
+
+// safeRegion accepts the conservative Markdown subset used by the approved
+// original and generated project sections; it is not a general Markdown
+// parser. No fenced/indented code, blockquotes, raw HTML blocks, unfinished
+// comments, or other headings may enclose a marker. The two complete static
+// HTML lines are emitted by the approved template, never by metadata.
+// A blank line before END prevents paragraph/list continuation at the boundary.
+func safeRegion(region []byte) bool {
+	if len(region) == 0 || bytes.Equal(region, []byte("\n")) {
+		return true
+	}
+	if !bytes.HasSuffix(region, []byte("\n\n")) {
+		return false
+	}
+	for _, line := range strings.Split(string(region), "\n") {
+		switch line {
+		case "", "<!-- Candidate preview: GitHub repository metadata only; not independently verified capability claims. -->",
+			"<sub>Sophia is a knowledge retrieval architecture concept, not a deployed product.</sub>":
+			continue
+		}
+		first, _ := utf8.DecodeRuneInString(line)
+		if unicode.IsSpace(first) || strings.ContainsAny(line, "`~<>") ||
+			strings.IndexFunc(line, unicode.IsControl) >= 0 ||
+			strings.HasPrefix(line, "#") && !strings.HasPrefix(line, "### ") ||
+			strings.HasPrefix(line, "- #") || strings.HasPrefix(line, "+ #") || strings.HasPrefix(line, "* #") ||
+			strings.Trim(line, "=- ") == "" {
+			return false
+		}
+	}
+	return true
+}
+
 // ReplaceRegion keeps the original bytes through START and from END onward.
-// Accept only exact LF-delimited marker lines in the approved Featured section.
+// Accept only exact LF-delimited markers in the pinned Featured context and
+// a safe managed body, including when the input is a previous candidate.
 func ReplaceRegion(base, body []byte) ([]byte, error) {
-	if len(base) > application.MaxReadme || !utf8.Valid(base) || !utf8.Valid(body) || len(body) == 0 || body[len(body)-1] != '\n' || bytes.HasPrefix(body, []byte("## ")) ||
+	if len(base) > application.MaxReadme || len(body) > application.MaxReadme || !utf8.Valid(base) || !utf8.Valid(body) || len(body) == 0 ||
 		strings.Count(strings.ToUpper(string(base)), "PROFILE_SYNC:PROJECTS:") != 2 ||
 		strings.Contains(strings.ToUpper(string(body)), "PROFILE_SYNC:PROJECTS:") {
 		return nil, ErrReadme
@@ -28,14 +77,10 @@ func ReplaceRegion(base, body []byte) ([]byte, error) {
 		return nil, ErrReadme
 	}
 	prefix, suffix := base[:i+len(Start)], base[j:]
-	// Require anchors outside the managed region and prohibit other H2 sections
-	// inside it, including an attempted marker pair spanning protected content.
-	if bytes.Count(prefix, []byte("\n## Featured work\n")) != 1 ||
-		bytes.LastIndex(prefix, []byte("\n## ")) != bytes.Index(prefix, []byte("\n## Featured work\n")) ||
-		!bytes.HasSuffix(prefix, []byte("\n"+Start)) ||
-		!bytes.HasPrefix(suffix, []byte(End+"\n## Technology\n")) ||
-		bytes.HasPrefix(base[i+len(Start):j], []byte("## ")) || bytes.Contains(base[i+len(Start):j], []byte("\n## ")) ||
-		bytes.Contains(body, []byte("\n## ")) {
+	// Exact protected bytes establish the top-level Featured/Technology
+	// boundary, not just a textual heading match inside an arbitrary block.
+	if !matchesBoundary(prefix, protectedPrefix) || !matchesBoundary(suffix, protectedSuffix) ||
+		!safeRegion(base[i+len(Start):j]) || !safeRegion(body) {
 		return nil, ErrReadme
 	}
 	if len(prefix)+len(body)+len(suffix) > application.MaxReadme {

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/sherzot/sherzot/internal/domain"
 )
@@ -122,14 +124,63 @@ func decode(data []byte, out any, keys []string) error {
 	return nil
 }
 
+const maxConfigBytes = 65536
+
+// regularConfig checks the original path components before opening anything.
+// Inspect before collapsing ".." so a symlink ancestor cannot be hidden by
+// lexical cleaning. Ordinary relative paths (including ../..) still work.
+// Keep configuration I/O independent of the output staging adapter.
+func regularConfig(path string) (string, os.FileInfo, error) {
+	if path == "" {
+		return "", nil, errConfig
+	}
+	if !filepath.IsAbs(path) {
+		wd, err := os.Getwd()
+		if err != nil {
+			return "", nil, errConfig
+		}
+		path = wd + string(os.PathSeparator) + path
+	}
+	volume := filepath.VolumeName(path)
+	current := volume + string(os.PathSeparator)
+	parts := strings.Split(filepath.ToSlash(path[len(volume):]), "/")
+	for i, part := range parts {
+		switch part {
+		case "", ".":
+			continue
+		case "..":
+			current = filepath.Dir(current)
+		default:
+			current = filepath.Join(current, part)
+			info, err := os.Lstat(current)
+			if err != nil || info.Mode()&os.ModeSymlink != 0 || i < len(parts)-1 && !info.IsDir() {
+				return "", nil, errConfig
+			}
+		}
+	}
+	info, err := os.Lstat(current)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > maxConfigBytes {
+		return "", nil, errConfig
+	}
+	return current, info, nil
+}
+
 func read(path string) ([]byte, error) {
-	f, err := os.Open(path)
+	abs, inspected, err := regularConfig(path)
+	if err != nil {
+		return nil, err
+	}
+	f, err := os.Open(abs)
 	if err != nil {
 		return nil, errConfig
 	}
 	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, 65537))
-	if err != nil || len(b) > 65536 {
+	opened, err := f.Stat()
+	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(inspected, opened) || opened.Size() > maxConfigBytes {
+		return nil, errConfig
+	}
+	b, err := io.ReadAll(io.LimitReader(f, maxConfigBytes+1))
+	if err != nil || len(b) > maxConfigBytes {
 		return nil, errConfig
 	}
 	return b, nil

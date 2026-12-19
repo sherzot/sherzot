@@ -3,9 +3,11 @@ package config
 import (
 	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 const profilePath = "../../config/profile.json"
@@ -95,5 +97,87 @@ func TestOwnerManagedConcepts(t *testing.T) {
 		if _, e := LoadProjects(file(t, raw)); e == nil {
 			t.Fatal("invalid concept accepted")
 		}
+	}
+}
+
+func TestConfigRegularInputs(t *testing.T) {
+	raw := loadText(t, projectsPath)
+	parent := t.TempDir()
+	// Resolve platform system-temp aliases before testing caller paths.
+	parent, err := filepath.EvalSymlinks(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(parent, "projects.json")
+	if err := os.WriteFile(p, []byte(raw), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadProjects(p); err != nil {
+		t.Fatal("regular file rejected", err)
+	}
+	if _, err := LoadProjects(projectsPath); err != nil {
+		t.Fatal("P1 relative path rejected", err)
+	}
+	link := filepath.Join(parent, "link.json")
+	dir := filepath.Join(parent, "real")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "projects.json"), []byte(raw), 0600); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(parent, "alias")
+	if err := os.Symlink(p, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dir, alias); err != nil {
+		t.Fatal(err)
+	}
+	// Preserve the raw path instead of using Join, which would erase alias/...
+	hiddenAlias := alias + string(os.PathSeparator) + ".." + string(os.PathSeparator) + "projects.json"
+	oversized := filepath.Join(parent, "oversized.json")
+	if err := os.WriteFile(oversized, []byte(strings.Repeat(" ", maxConfigBytes+1)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"", parent, link, filepath.Join(alias, "projects.json"), hiddenAlias, oversized, p + string(os.PathSeparator), filepath.Join(parent, "missing")} {
+		if _, err := LoadProjects(bad); err == nil {
+			t.Fatalf("unsafe config accepted: %q", bad)
+		}
+	}
+	// The bound is inclusive and still permits valid JSON with whitespace.
+	limit := filepath.Join(parent, "limit.json")
+	if err := os.WriteFile(limit, []byte(raw+strings.Repeat(" ", maxConfigBytes-len(raw))), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadProjects(limit); err != nil {
+		t.Fatal("exact size limit rejected", err)
+	}
+}
+
+func TestConfigRejectsFIFO(t *testing.T) {
+	mkfifo, err := exec.LookPath("mkfifo")
+	if err != nil {
+		t.Skip("mkfifo unavailable on this platform")
+	}
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(parent, "config.fifo")
+	if err := exec.Command(mkfifo, p).Run(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := LoadProjects(p)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("FIFO accepted")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("FIFO blocked configuration loader")
 	}
 }
