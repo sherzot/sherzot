@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="{{.Height}}" viewBox="0 0 1120 {{.Height}}" role="img">
+<title>Featured public repository metadata preview</title>
+<rect x="0" y="0" width="1120" height="{{.Height}}" rx="20" fill="#0B1725"/>
+<text x="40" y="42" font-family="Arial,Helvetica,sans-serif" font-size="25" font-weight="700" fill="#5EEAD4">FEATURED PUBLIC REPOSITORIES</text>
+<text x="40" y="66" font-family="Arial,Helvetica,sans-serif" font-size="15" font-weight="400" fill="#CBD5E1">Repository metadata preview</text>
+{{range .Cards}}<g>
+<rect x="40" y="{{.Y}}" width="1040" height="215" rx="16" fill="#102B35"/>
+<text x="65" y="{{.TitleY}}" font-family="Arial,Helvetica,sans-serif" font-size="28" font-weight="700" fill="#FFFFFF">{{xml .Title}}</text>
+{{range .Lines}}<text x="65" y="{{.Y}}" font-family="Arial,Helvetica,sans-serif" font-size="18" font-weight="400" fill="#CBD5E1">{{xml .Text}}</text>
+{{end}}</g>
+{{end}}</svg>

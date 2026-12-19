@@ -14,10 +14,10 @@ import (
 	"github.com/sherzot/sherzot/internal/infrastructure/github"
 )
 
-const version = "0.1.0"
+const version = "0.2.0"
 
 func usage(w io.Writer) {
-	fmt.Fprintln(w, "Usage: profile-sync [--help | version | discover [--config PATH] [--projects PATH]]")
+	fmt.Fprintln(w, "Usage: profile-sync [--help | version | discover [--config PATH] [--projects PATH] | plan | generate | validate]\nPreview: --discovery PATH [--readme PATH] [--projects PATH] [--out ABSOLUTE_PATH (generate/validate only)]")
 }
 
 type sourceFactory func(config.Profile, string) (application.RepositorySource, error)
@@ -35,6 +35,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, getenv fu
 		}
 		fmt.Fprintln(stdout, version)
 		return 0
+	case "plan", "generate", "validate":
+		return preview(ctx, args[0], args[1:], stdout, stderr)
 	case "discover":
 		fs := flag.NewFlagSet("discover", flag.ContinueOnError)
 		fs.SetOutput(io.Discard)

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/sherzot/sherzot/internal/domain"
 )
@@ -27,10 +29,10 @@ type Profile struct {
 }
 
 type Projects struct {
-	SchemaVersion     int               `json:"schema_version"`
-	FeaturedIDs       []int64           `json:"featured_ids"`
-	InfrastructureIDs []int64           `json:"infrastructure_ids"`
-	Concepts          []json.RawMessage `json:"concepts"`
+	SchemaVersion     int              `json:"schema_version"`
+	FeaturedIDs       []int64          `json:"featured_ids"`
+	InfrastructureIDs []int64          `json:"infrastructure_ids"`
+	Concepts          []domain.Concept `json:"concepts"`
 }
 
 func (p Projects) Policy() domain.Policy {
@@ -52,7 +54,7 @@ func (p Profile) Validate() error {
 }
 
 func (p Projects) Validate() error {
-	if p.SchemaVersion != 1 || p.FeaturedIDs == nil || p.InfrastructureIDs == nil || p.Concepts == nil || len(p.Concepts) != 0 {
+	if p.SchemaVersion != 1 || p.FeaturedIDs == nil || p.InfrastructureIDs == nil || p.Concepts == nil || domain.ValidateConcepts(p.Concepts) != nil {
 		return errConfig
 	}
 	return p.Policy().Validate()
@@ -122,14 +124,63 @@ func decode(data []byte, out any, keys []string) error {
 	return nil
 }
 
+const maxConfigBytes = 65536
+
+// regularConfig checks the original path components before opening anything.
+// Inspect before collapsing ".." so a symlink ancestor cannot be hidden by
+// lexical cleaning. Ordinary relative paths (including ../..) still work.
+// Keep configuration I/O independent of the output staging adapter.
+func regularConfig(path string) (string, os.FileInfo, error) {
+	if path == "" {
+		return "", nil, errConfig
+	}
+	if !filepath.IsAbs(path) {
+		wd, err := os.Getwd()
+		if err != nil {
+			return "", nil, errConfig
+		}
+		path = wd + string(os.PathSeparator) + path
+	}
+	volume := filepath.VolumeName(path)
+	current := volume + string(os.PathSeparator)
+	parts := strings.Split(filepath.ToSlash(path[len(volume):]), "/")
+	for i, part := range parts {
+		switch part {
+		case "", ".":
+			continue
+		case "..":
+			current = filepath.Dir(current)
+		default:
+			current = filepath.Join(current, part)
+			info, err := os.Lstat(current)
+			if err != nil || info.Mode()&os.ModeSymlink != 0 || i < len(parts)-1 && !info.IsDir() {
+				return "", nil, errConfig
+			}
+		}
+	}
+	info, err := os.Lstat(current)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > maxConfigBytes {
+		return "", nil, errConfig
+	}
+	return current, info, nil
+}
+
 func read(path string) ([]byte, error) {
-	f, err := os.Open(path)
+	abs, inspected, err := regularConfig(path)
+	if err != nil {
+		return nil, err
+	}
+	f, err := os.Open(abs)
 	if err != nil {
 		return nil, errConfig
 	}
 	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, 65537))
-	if err != nil || len(b) > 65536 {
+	opened, err := f.Stat()
+	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(inspected, opened) || opened.Size() > maxConfigBytes {
+		return nil, errConfig
+	}
+	b, err := io.ReadAll(io.LimitReader(f, maxConfigBytes+1))
+	if err != nil || len(b) > maxConfigBytes {
 		return nil, errConfig
 	}
 	return b, nil
@@ -148,12 +199,19 @@ func Load(profilePath, projectsPath string) (Profile, Projects, error) {
 	if err = p.Validate(); err != nil {
 		return p, j, err
 	}
-	b, err = read(projectsPath)
+	j, err = LoadProjects(projectsPath)
+	return p, j, err
+}
+
+// LoadProjects supports offline preview without opening network configuration.
+func LoadProjects(path string) (Projects, error) {
+	var j Projects
+	b, err := read(path)
 	if err != nil {
-		return p, j, err
+		return j, err
 	}
 	if err = decode(b, &j, []string{"schema_version", "featured_ids", "infrastructure_ids", "concepts"}); err != nil {
-		return p, j, err
+		return j, err
 	}
-	return p, j, j.Validate()
+	return j, j.Validate()
 }

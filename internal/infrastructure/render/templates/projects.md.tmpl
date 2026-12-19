@@ -1,0 +1,17 @@
+
+<!-- Candidate preview: GitHub repository metadata only; not independently verified capability claims. -->
+
+{{range .Groups}}### {{.Category}} projects
+{{if eq .Category "Featured"}}
+![Featured public repositories — repository metadata preview](assets/profile-sync/featured.svg)
+{{end}}
+{{if .Projects}}{{range .Projects}}- [{{md .FullName}}]({{.URL}}){{if .Language}} · {{md .Language}}{{end}}{{if .Summary.Text}} — GitHub description: {{md .Summary.Text}}{{else}} — No repository description.{{end}}
+{{end}}{{else}}- No public repositories in this category.
+{{end}}
+{{end}}{{if .Concepts}}### Owner-managed work & concepts
+{{range .Concepts}}{{if eq .Key "engineering-framework"}}![Engineering Framework — AI coding quality standards](assets/framework-card.svg)
+
+{{end}}{{if and (eq .Key "sophia") (eq .Description "Knowledge retrieval architecture concept, not a deployed product.")}}<sub>Sophia is a knowledge retrieval architecture concept, not a deployed product.</sub>
+{{else}}- **{{md .Title}}** — {{md .Description}}
+{{end}}{{end}}
+{{end}}

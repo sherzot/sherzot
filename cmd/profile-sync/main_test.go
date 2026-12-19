@@ -73,3 +73,14 @@ func TestCLI(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestP2HelpAndVersion(t *testing.T) {
+	var o, e bytes.Buffer
+	if code := run(context.Background(), []string{"version"}, &o, &e, func(string) string { return "" }, nil); code != 0 || o.String() != "0.2.0\n" {
+		t.Fatal("version")
+	}
+	o.Reset()
+	if code := run(context.Background(), []string{"--help"}, &o, &e, func(string) string { return "" }, nil); code != 0 || !strings.Contains(o.String(), "plan | generate | validate") {
+		t.Fatal("help")
+	}
+}

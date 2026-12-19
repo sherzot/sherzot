@@ -1,0 +1,163 @@
+{
+  "schema_version": 1,
+  "groups": [
+    {
+      "category": "Featured",
+      "repositories": [
+        {
+          "id": 1409425295,
+          "owner_id": 102805587,
+          "owner": "sherzot",
+          "name": "nexora",
+          "full_name": "sherzot/nexora",
+          "description": "Fixture: Human-directed AI engineering organization. 日本語",
+          "url": "https://github.com/sherzot/nexora",
+          "default_branch": "main",
+          "language": "Go",
+          "topics": [
+            "ai",
+            "go"
+          ],
+          "visibility": "public",
+          "archived": false,
+          "fork": false,
+          "disabled": false
+        },
+        {
+          "id": 1149606151,
+          "owner_id": 102805587,
+          "owner": "sherzot",
+          "name": "ai-business-concierge",
+          "full_name": "sherzot/ai-business-concierge",
+          "description": "Fixture: Business operation workflows.",
+          "url": "https://github.com/sherzot/ai-business-concierge",
+          "default_branch": "main",
+          "language": "TypeScript",
+          "topics": [
+            "ai",
+            "go"
+          ],
+          "visibility": "public",
+          "archived": false,
+          "fork": false,
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "category": "Standard",
+      "repositories": [
+        {
+          "id": 1041828083,
+          "owner_id": 102805587,
+          "owner": "sherzot",
+          "name": "jobmatcher-platform",
+          "full_name": "sherzot/jobmatcher-platform",
+          "description": "Fixture: Career workflows.",
+          "url": "https://github.com/sherzot/jobmatcher-platform",
+          "default_branch": "main",
+          "language": "TypeScript",
+          "topics": [
+            "ai",
+            "go"
+          ],
+          "visibility": "public",
+          "archived": false,
+          "fork": false,
+          "disabled": false
+        },
+        {
+          "id": 200,
+          "owner_id": 102805587,
+          "owner": "sherzot",
+          "name": "empty-description",
+          "full_name": "sherzot/empty-description",
+          "description": "",
+          "url": "https://github.com/sherzot/empty-description",
+          "default_branch": "main",
+          "language": "",
+          "topics": [
+            "ai",
+            "go"
+          ],
+          "visibility": "public",
+          "archived": false,
+          "fork": false,
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "category": "Archived",
+      "repositories": [
+        {
+          "id": 201,
+          "owner_id": 102805587,
+          "owner": "sherzot",
+          "name": "archived-fixture",
+          "full_name": "sherzot/archived-fixture",
+          "description": "Fixture archived metadata.",
+          "url": "https://github.com/sherzot/archived-fixture",
+          "default_branch": "main",
+          "language": "Go",
+          "topics": [
+            "ai",
+            "go"
+          ],
+          "visibility": "public",
+          "archived": true,
+          "fork": false,
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "category": "Forked",
+      "repositories": [
+        {
+          "id": 202,
+          "owner_id": 102805587,
+          "owner": "sherzot",
+          "name": "fork-fixture",
+          "full_name": "sherzot/fork-fixture",
+          "description": "Fixture fork metadata.",
+          "url": "https://github.com/sherzot/fork-fixture",
+          "default_branch": "main",
+          "language": "Go",
+          "topics": [
+            "ai",
+            "go"
+          ],
+          "visibility": "public",
+          "archived": false,
+          "fork": true,
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "category": "Infrastructure",
+      "repositories": [
+        {
+          "id": 1483667098,
+          "owner_id": 102805587,
+          "owner": "sherzot",
+          "name": "sherzot",
+          "full_name": "sherzot/sherzot",
+          "description": "Fixture profile infrastructure.",
+          "url": "https://github.com/sherzot/sherzot",
+          "default_branch": "main",
+          "language": "Python",
+          "topics": [
+            "ai",
+            "go"
+          ],
+          "visibility": "public",
+          "archived": false,
+          "fork": false,
+          "disabled": false
+        }
+      ]
+    }
+  ]
+}
