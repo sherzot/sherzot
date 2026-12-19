@@ -1,0 +1,68 @@
+[
+  {
+    "id": 1483667098,
+    "owner": {
+      "id": 102805587,
+      "login": "sherzot"
+    },
+    "name": "sherzot",
+    "full_name": "sherzot/sherzot",
+    "description": "fixture metadata",
+    "html_url": "https://github.com/sherzot/sherzot",
+    "default_branch": "main",
+    "language": "Go",
+    "topics": [
+      "go",
+      "ai"
+    ],
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "fork": false,
+    "disabled": false
+  },
+  {
+    "id": 43,
+    "owner": {
+      "id": 102805587,
+      "login": "sherzot"
+    },
+    "name": "archived-fixture",
+    "full_name": "sherzot/archived-fixture",
+    "description": "fixture metadata",
+    "html_url": "https://github.com/sherzot/archived-fixture",
+    "default_branch": "main",
+    "language": "Go",
+    "topics": [
+      "go",
+      "ai"
+    ],
+    "visibility": "public",
+    "private": false,
+    "archived": true,
+    "fork": false,
+    "disabled": false
+  },
+  {
+    "id": 44,
+    "owner": {
+      "id": 102805587,
+      "login": "sherzot"
+    },
+    "name": "internal-fixture",
+    "full_name": "sherzot/internal-fixture",
+    "description": "INTERNAL_FIXTURE",
+    "html_url": "https://github.com/sherzot/internal-fixture",
+    "default_branch": "main",
+    "language": "Go",
+    "topics": [
+      "go",
+      "ai"
+    ],
+    "visibility": "internal",
+    "private": true,
+    "archived": false,
+    "fork": false,
+    "disabled": false
+  }
+]
