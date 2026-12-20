@@ -1,0 +1,114 @@
+name: Profile Engine Publish
+
+on:
+  schedule:
+    - cron: '13 */6 * * *'
+  workflow_dispatch:
+  repository_dispatch:
+    types: [profile-source-changed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: profile-engine-publication
+  cancel-in-progress: false
+
+env:
+  GOTOOLCHAIN: local
+  GOWORK: 'off'
+  GOENV: 'off'
+  GOPROXY: 'off'
+  GOSUMDB: 'off'
+  GOFLAGS: -mod=readonly
+  CGO_ENABLED: '1'
+  EVENT_REPO: ${{ github.repository }}
+  EVENT_REF: ${{ github.ref }}
+  EVENT_NAME: ${{ github.event_name }}
+  EXPECTED_SHA: ${{ github.sha }}
+
+jobs:
+  preview:
+    if: vars.PROFILE_ENGINE_PUBLISH_ENABLED == 'true' && github.repository == 'sherzot/sherzot' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      digest: ${{ steps.prepare.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          fetch-tags: false
+          submodules: false
+          lfs: false
+          allow-unsafe-pr-checkout: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          check-latest: false
+          cache: false
+          architecture: x64
+      - name: Independently collect and verify candidate
+        id: prepare
+        run: bash scripts/profile-sync-prepare.sh
+
+  publish:
+    needs: preview
+    if: vars.PROFILE_ENGINE_PUBLISH_ENABLED == 'true' && github.repository == 'sherzot/sherzot' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: profile-engine-publisher
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          fetch-tags: false
+          submodules: false
+          lfs: false
+          allow-unsafe-pr-checkout: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          check-latest: false
+          cache: false
+          architecture: x64
+      - name: Independently collect and verify candidate
+        id: prepare
+        run: bash scripts/profile-sync-prepare.sh
+      - name: Require independent candidate equivalence
+        env:
+          FIRST_DIGEST: ${{ needs.preview.outputs.digest }}
+          SECOND_DIGEST: ${{ steps.prepare.outputs.digest }}
+        run: |
+          set -euo pipefail
+          [[ "$FIRST_DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          test "$FIRST_DIGEST" = "$SECOND_DIGEST"
+      - name: Mint repository-scoped installation token
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.PROFILE_ENGINE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PROFILE_ENGINE_APP_PRIVATE_KEY }}
+          owner: sherzot
+          repositories: sherzot
+          permission-contents: write
+          permission-pull-requests: write
+          skip-token-revoke: false
+      - name: Create review PR only
+        env:
+          PROFILE_ENGINE_APP_TOKEN: ${{ steps.app.outputs.token }}
+          WORK: ${{ steps.prepare.outputs.work }}
+          TREE: ${{ steps.prepare.outputs.tree }}
+          FIRST_DIGEST: ${{ needs.preview.outputs.digest }}
+        run: |
+          set -euo pipefail
+          test "$EVENT_REPO" = sherzot/sherzot
+          test "$EVENT_REF" = refs/heads/main
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$TREE"
+          test -z "$(git status --porcelain=v1 --untracked-files=all --ignored=matching)"
+          "$WORK/profile-sync" publish --repo "$(pwd -P)" --base "$EXPECTED_SHA" --tree "$TREE" --enrichment "$WORK/enrichment.json" --stage "$WORK/stage" --report-sha256 "$FIRST_DIGEST"

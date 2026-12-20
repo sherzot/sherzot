@@ -1,0 +1,77 @@
+# P4 automated publishing — operating contract
+
+## Status and prerequisites
+
+Code delivery is not live activation. PROFILE_ENGINE_PUBLISH_ENABLED is absent
+or false by default. No live AI provider; P0–P3 and F01–F06 remain mandatory.
+Owner must authenticate and record the following before merging/activating:
+
+1. Exact profile repository sherzot/sherzot (ID 1483667098), public. Verify
+   current baseline, candidate branch, diff, all tests and exact-HEAD CI.
+2. Main: active PR rule, >=1 approval, dismiss stale approval, last-push
+   approval, strict required check named validate from GitHub Actions app
+   ID 15368, no deletion/non-fast-forward. Restrict updates to authorized
+   human owner (separate update-only rule so that PR/CI rules are never
+   bypassed). No App or workflow-token bypass of main review rules.
+3. Separate rulesets protect all non-automation branches and tags against
+   unauthorized create/update/delete/force. Scope patterns must cover slash
+   branches as well as top-level refs; test representative and nested refs.
+   Automation prefix is the sole App-writable branch namespace; prevent
+   deletion and non-fast-forward there too. Legacy workflow actor may update
+   only existing metrics/output branches, never main or new refs. Owner must
+   verify actual actor IDs and bypass modes; effective branch-rule API alone
+   cannot prove wildcard/bypass coverage. If plan or repository policy
+   cannot enforce the boundary, do not activate.
+4. Configure a GitHub App with only repository metadata read, contents
+   write and pull requests write; install only on sherzot/sherzot. No
+   administration, checks, statuses, workflow or source repo permission.
+   Store the private key only in profile-engine-publisher environment under
+   PROFILE_ENGINE_APP_PRIVATE_KEY; set PROFILE_ENGINE_APP_CLIENT_ID there.
+   Restrict environment deployment to trusted main. Never put credentials
+   in logs, repo, issue, PR, chat or artifacts. Verify exact app installation
+   and token revoke behavior; use owner-controlled recovery.
+5. Keep automatic merge and automatic branch deletion disabled. Require
+   squash merges and exact-HEAD review. Verify legacy jobs retain existing
+   assets and can update only their own branches. Review workflow source
+   at exact main after merge; keep activation false.
+6. Run the existing manual read-only P4-A preflight on exact main; verify
+   actual SUCCESS and digest-only output. No local/offline test substitutes
+   for this live gate. Then enable repository variable
+   PROFILE_ENGINE_PUBLISH_ENABLED=true only after authenticated proof.
+   First manual live run must be reviewed; verify exact candidate branch,
+   sole parent, three-path diff, no main mutation and automatic PR CI.
+   If any gate fails, disable activation and stop; no force/reset/delete.
+
+## Event and publication policy
+
+Schedule: 13 minutes after every sixth UTC hour; manual dispatch;
+repository_dispatch type profile-source-changed. Source repo event emitters
+are not installed; the schedule covers changes without emitter setup.
+Dispatcher payload does not choose repositories, paths, credentials or commands.
+Each run independently rediscovers the entire public scope twice, checks
+exact main before/after, and requires equal preflight hashes. Only the digest
+crosses jobs. A no-op creates neither branch nor PR. Existing exact automation
+PR is reused; stale/conflicting PR blocks publication. The App creates a
+review PR, never merges. Verify exact HEAD CI and run a fresh independent
+public source collection before owner approval/merge; compare current
+evidence/candidate with the proposed bytes. If drift or disappearance is
+observed, do not merge; redaction is separate owner-reviewed action.
+No GitHub cross-repository atomic freshness or immutable external data is
+claimed; historical Git objects may persist. Manual owner intervention
+required for stale or partially created refs; never reset or delete them
+automatically.
+
+## Validation and preservation
+
+Run Go 1.27.5 stdlib-only full tests, race, vet, build, >=90% aggregate
+coverage, golden/adversarial tests, existing metrics tests, legacy publisher
+tests, actionlint and git diff check. Verify README and the nine original SVGs
+byte/mode identical for this code delivery. Tests use synthetic transport and
+do not mint credentials or write remote refs. Runtime uses bounded fixed-host
+API calls without redirects, raw response logging or write retries.
+
+Required operational evidence: authenticated ruleset and bypass review;
+installation, environment and variable configuration; preview live run; first
+live App-created PR and exact CI; owner fresh-source/merge decision. These
+are not inferred from local tests. Disable the variable on failure; rollback
+code only via reviewed PR, not destructive history changes.
