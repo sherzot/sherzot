@@ -202,6 +202,10 @@ jobs:
               raise SystemExit("Existing metrics suite evidence incomplete")
           print(f"Metrics PASS: {match.group(1)} tests")
           PY
+      - name: Run legacy publisher security regression
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s scripts -p test_publish_legacy.py -v
       - name: Verify unchanged workspace
         run: |
           set -euo pipefail
