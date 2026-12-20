@@ -18,39 +18,39 @@
 <text x="46" y="175" fill="#F8FAFC" font-size="17" font-weight="normal" text-anchor="start">Repository stars</text>
 <text x="450" y="175" fill="#5EEAD4" font-size="18" font-weight="bold" text-anchor="end">1</text>
 <text x="46" y="210" fill="#F8FAFC" font-size="17" font-weight="normal" text-anchor="start">Public commits (365d)</text>
-<text x="450" y="210" fill="#5EEAD4" font-size="18" font-weight="bold" text-anchor="end">498</text>
+<text x="450" y="210" fill="#5EEAD4" font-size="18" font-weight="bold" text-anchor="end">502</text>
 <text x="46" y="301" fill="#F8FAFC" font-size="16" font-weight="normal" text-anchor="start">Current streak (days)</text>
-<text x="450" y="301" fill="#5EEAD4" font-size="17" font-weight="bold" text-anchor="end">3</text>
+<text x="450" y="301" fill="#5EEAD4" font-size="17" font-weight="bold" text-anchor="end">4</text>
 <text x="46" y="331" fill="#F8FAFC" font-size="16" font-weight="normal" text-anchor="start">Longest streak (days)</text>
 <text x="450" y="331" fill="#5EEAD4" font-size="17" font-weight="bold" text-anchor="end">6</text>
 <text x="46" y="361" fill="#F8FAFC" font-size="16" font-weight="normal" text-anchor="start">Active days (365d)</text>
-<text x="450" y="361" fill="#5EEAD4" font-size="17" font-weight="bold" text-anchor="end">77</text>
+<text x="450" y="361" fill="#5EEAD4" font-size="17" font-weight="bold" text-anchor="end">78</text>
 <text x="46" y="391" fill="#F8FAFC" font-size="16" font-weight="normal" text-anchor="start">Commit contributions</text>
-<text x="450" y="391" fill="#5EEAD4" font-size="17" font-weight="bold" text-anchor="end">498</text>
+<text x="450" y="391" fill="#5EEAD4" font-size="17" font-weight="bold" text-anchor="end">502</text>
 <text x="516" y="141" fill="#F8FAFC" font-size="17" font-weight="normal" text-anchor="start">PHP</text>
-<text x="950" y="141" fill="#5EEAD4" font-size="17" font-weight="normal" text-anchor="end">46.9%</text>
+<text x="950" y="141" fill="#5EEAD4" font-size="17" font-weight="normal" text-anchor="end">46.1%</text>
 <rect x="516" y="151" width="434" height="7" rx="3" fill="#213547"/>
-<rect x="516" y="151" width="203.733" height="7" rx="3" fill="#0F766E"/>
+<rect x="516" y="151" width="200.084" height="7" rx="3" fill="#0F766E"/>
 <text x="516" y="184" fill="#F8FAFC" font-size="17" font-weight="normal" text-anchor="start">TypeScript</text>
-<text x="950" y="184" fill="#5EEAD4" font-size="17" font-weight="normal" text-anchor="end">31.7%</text>
+<text x="950" y="184" fill="#5EEAD4" font-size="17" font-weight="normal" text-anchor="end">31.1%</text>
 <rect x="516" y="194" width="434" height="7" rx="3" fill="#213547"/>
-<rect x="516" y="194" width="137.526" height="7" rx="3" fill="#059669"/>
+<rect x="516" y="194" width="135.063" height="7" rx="3" fill="#059669"/>
 <text x="516" y="227" fill="#F8FAFC" font-size="17" font-weight="normal" text-anchor="start">Go</text>
-<text x="950" y="227" fill="#5EEAD4" font-size="17" font-weight="normal" text-anchor="end">8.6%</text>
+<text x="950" y="227" fill="#5EEAD4" font-size="17" font-weight="normal" text-anchor="end">10.2%</text>
 <rect x="516" y="237" width="434" height="7" rx="3" fill="#213547"/>
-<rect x="516" y="237" width="37.307" height="7" rx="3" fill="#10B981"/>
+<rect x="516" y="237" width="44.320" height="7" rx="3" fill="#10B981"/>
 <text x="516" y="270" fill="#F8FAFC" font-size="17" font-weight="normal" text-anchor="start">JavaScript</text>
-<text x="950" y="270" fill="#5EEAD4" font-size="17" font-weight="normal" text-anchor="end">4.5%</text>
+<text x="950" y="270" fill="#5EEAD4" font-size="17" font-weight="normal" text-anchor="end">4.4%</text>
 <rect x="516" y="280" width="434" height="7" rx="3" fill="#213547"/>
-<rect x="516" y="280" width="19.550" height="7" rx="3" fill="#34D399"/>
+<rect x="516" y="280" width="19.200" height="7" rx="3" fill="#34D399"/>
 <text x="516" y="313" fill="#F8FAFC" font-size="17" font-weight="normal" text-anchor="start">PLpgSQL</text>
-<text x="950" y="313" fill="#5EEAD4" font-size="17" font-weight="normal" text-anchor="end">3.2%</text>
+<text x="950" y="313" fill="#5EEAD4" font-size="17" font-weight="normal" text-anchor="end">3.1%</text>
 <rect x="516" y="323" width="434" height="7" rx="3" fill="#213547"/>
-<rect x="516" y="323" width="13.704" height="7" rx="3" fill="#5EEAD4"/>
+<rect x="516" y="323" width="13.459" height="7" rx="3" fill="#5EEAD4"/>
 <text x="516" y="356" fill="#F8FAFC" font-size="17" font-weight="normal" text-anchor="start">Other</text>
-<text x="950" y="356" fill="#5EEAD4" font-size="17" font-weight="normal" text-anchor="end">5.1%</text>
+<text x="950" y="356" fill="#5EEAD4" font-size="17" font-weight="normal" text-anchor="end">5.0%</text>
 <rect x="516" y="366" width="434" height="7" rx="3" fill="#213547"/>
-<rect x="516" y="366" width="22.178" height="7" rx="3" fill="#94A3B8"/>
+<rect x="516" y="366" width="21.875" height="7" rx="3" fill="#94A3B8"/>
 <text x="30" y="438" fill="#94A3B8" font-size="11" font-weight="normal" text-anchor="start">PUBLIC REPOSITORIES  /  365 UTC DAYS</text>
 <text x="970" y="438" fill="#94A3B8" font-size="11" font-weight="normal" text-anchor="end">FORKS + ARCHIVED EXCLUDED FROM LANGUAGES</text>
 </g></svg>
