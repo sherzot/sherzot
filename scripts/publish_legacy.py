@@ -11,7 +11,9 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-API = "https://api.github.com/repos/sherzot/sherzot"
+API = "https://api.github.com"
+REPOSITORY = "/repos/sherzot/sherzot"
+PROFILE_REPO_ID = 1483667098
 FILES = {
     "metrics": sorted(f"{card}-{theme}.svg" for card in ("github-stats","top-languages","activity","dashboard") for theme in ("light","dark")),
     "output": ["github-contribution-grid-snake-dark.svg","github-contribution-grid-snake.svg"],
@@ -50,12 +52,30 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 def api(token, method, path, body=None, status=200):
-    req = urllib.request.Request(API+path,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2026-03-10","Content-Type":"application/json","User-Agent":"profile-legacy-publisher"},method=method,data=None if body is None else json.dumps(body).encode())
+    req = urllib.request.Request(API+(path if path.startswith("/installation/") else REPOSITORY+path),headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2026-03-10","Content-Type":"application/json","User-Agent":"profile-legacy-publisher"},method=method,data=None if body is None else json.dumps(body).encode())
     with urllib.request.build_opener(NoRedirect).open(req,timeout=15) as response:
         raw = response.read(8*1024*1024+1)
-        if response.status!=status or len(raw)>8*1024*1024:
+        if response.status!=status or len(raw)>8*1024*1024 or 'rel="next"' in response.headers.get("Link", ""):
             raise ValueError("invalid API response")
         return json.loads(raw)
+
+def verify_installation_and_rules(kind, call):
+    installed = call("GET", "/installation/repositories?per_page=100")
+    repos = installed["repositories"]
+    if installed["total_count"] != 1 or len(repos) != 1:
+        raise ValueError("installation scope mismatch")
+    repo = repos[0]
+    if (repo["id"], repo["full_name"], repo["private"]) != (PROFILE_REPO_ID, "sherzot/sherzot", False):
+        raise ValueError("installation identity mismatch")
+    # Effective rules are necessary evidence; bypass lists are owner verified.
+    for branch in ("main", kind, "automation%2Fprofile-sync%2Fprotection-probe", "feat%2Fprofile-engine-protection-probe"):
+        rules = call("GET", "/rules/branches/" + branch + "?per_page=100")
+        types = {r["type"] for r in rules}
+        required = {"creation", "update", "deletion", "non_fast_forward"}
+        if branch == "main":
+            required |= {"pull_request", "required_status_checks"}
+        if not required <= types:
+            raise ValueError("missing ref restrictions")
 
 def publish(kind, data, expected, main, call):
     if not SHA.fullmatch(main) or digest(data)!=expected or sorted(data)!=FILES[kind]:
@@ -119,10 +139,12 @@ def main():
             return 0
         if os.getenv("GITHUB_REPOSITORY")!="sherzot/sherzot" or os.getenv("GITHUB_REF")!="refs/heads/main" or os.getenv("GITHUB_EVENT_NAME") not in {"schedule","push","workflow_dispatch"}:
             raise ValueError("untrusted event")
-        token=os.environ["GITHUB_TOKEN"]
-        if not token:
-            raise ValueError("missing credential")
-        print(publish(args.kind,data,os.environ["EXPECTED_DIGEST"],os.environ["GITHUB_SHA"],lambda method,path,body=None,status=200:api(token,method,path,body,status)))
+        token=os.environ["LEGACY_APP_TOKEN"]
+        if not re.fullmatch(r"ghs_[!-~]{12,1020}", token):
+            raise ValueError("invalid installation credential")
+        call=lambda method,path,body=None,status=200:api(token,method,path,body,status)
+        verify_installation_and_rules(args.kind, call)
+        print(publish(args.kind,data,os.environ["EXPECTED_DIGEST"],os.environ["GITHUB_SHA"],call))
         return 0
     except Exception:
         print("legacy publication blocked",file=sys.stderr)

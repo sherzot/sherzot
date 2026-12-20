@@ -16,9 +16,7 @@ Owner must authenticate and record the following before merging/activating:
 3. Separate rulesets protect all non-automation branches and tags against
    unauthorized create/update/delete/force. Scope patterns must cover slash
    branches as well as top-level refs; test representative and nested refs.
-   Automation prefix is the sole App-writable branch namespace; prevent
-   deletion and non-fast-forward there too. Legacy workflow actor may update
-   only existing metrics/output branches, never main or new refs. Owner must
+   Automation prefix has a separate create/update restriction bypassed only by the profile App (never legacy App); prevent deletion and non-fast-forward there too. The built-in GitHub Actions actor is not selectable in the authenticated ruleset UI. Use a distinct legacy App, bypassing create/update rules only for existing metrics/output branches, never main or automation refs. Global integrity rule has no bypass. Owner must
    verify actual actor IDs and bypass modes; effective branch-rule API alone
    cannot prove wildcard/bypass coverage. If plan or repository policy
    cannot enforce the boundary, do not activate.
@@ -29,7 +27,7 @@ Owner must authenticate and record the following before merging/activating:
    PROFILE_ENGINE_APP_PRIVATE_KEY; set PROFILE_ENGINE_APP_CLIENT_ID there.
    Restrict environment deployment to trusted main. Never put credentials
    in logs, repo, issue, PR, chat or artifacts. Verify exact app installation
-   and token revoke behavior; use owner-controlled recovery.
+   and token revoke behavior; use owner-controlled recovery. Provision a second private legacy App (metadata read, contents write only), installed on this one repo; use protected main-only environment profile-engine-legacy-publisher, variable PROFILE_ENGINE_LEGACY_APP_CLIENT_ID and secret PROFILE_ENGINE_LEGACY_APP_PRIVATE_KEY. Keep PROFILE_ENGINE_LEGACY_ENABLED false until the legacy App and rules are verified; enable at the controlled cutover so existing analytics remain operational. No credentials to collection.
 5. Keep automatic merge and automatic branch deletion disabled. Require
    squash merges and exact-HEAD review. Verify legacy jobs retain existing
    assets and can update only their own branches. Review workflow source

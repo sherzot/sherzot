@@ -108,8 +108,8 @@ func pubFake(t *testing.T, mode string, fail int) (*Publisher, *pubFixture) {
 					types = append(types, pr, ci, rule{Type: "update"})
 				}
 			case strings.Contains(path, automationPrefix):
-				if mode == "bad_bot_rule" {
-					types = append(types, rule{Type: "update"})
+				if mode != "bad_bot_rule" {
+					types = append(types, rule{Type: "creation"}, rule{Type: "update"})
 				}
 				if mode == "bad_bot_del" {
 					types = nil

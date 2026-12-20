@@ -51,6 +51,21 @@ class LegacyPublisherTest(unittest.TestCase):
                 return {"object":{"sha":A if mode=="bad_ref" else E}}
             self.fail("unexpected API request: "+method+" "+path)
         return data,writes,call
+    def test_installation_and_effective_rules(self):
+        for mode in ("valid", "multiple", "private", "missing_rule"):
+            with self.subTest(mode=mode):
+                def call(method, path):
+                    self.assertEqual(method, "GET")
+                    if path.startswith("/installation/"):
+                        n = 2 if mode == "multiple" else 1
+                        return {"total_count": n, "repositories": [{"id": p.PROFILE_REPO_ID, "full_name": "sherzot/sherzot", "private": mode == "private"}] * n}
+                    rules = ["creation", "update", "deletion", "non_fast_forward", "pull_request", "required_status_checks"]
+                    return [{"type": r} for r in rules if mode != "missing_rule" or r != "update"]
+                if mode == "valid":
+                    p.verify_installation_and_rules("metrics", call)
+                else:
+                    with self.assertRaises(ValueError):
+                        p.verify_installation_and_rules("metrics", call)
     def test_fixed_paths_and_fast_forward(self):
         for kind in p.FILES:
             with self.subTest(kind=kind):

@@ -316,23 +316,27 @@ func (p *Publisher) Publish(ctx context.Context, base, tree string, c applicatio
 	if len(changes) == 0 {
 		return PublishResult{Status: "no_change"}, nil
 	}
-	// Check the candidate branch rules before transferring any candidate bytes.
+	// Check the restricted candidate branch rules before transferring bytes.
+	// Only the profile App may bypass its separate creation/update rule;
+	// authenticated owner proof of that bypass list is a prerequisite.
 	var rules []rule
 	if p.request(ctx, "GET", repository+"/rules/branches/"+url.PathEscape(branch)+"?per_page=100", nil, &rules, 200) != nil {
 		return fail()
 	}
-	var del, ff bool
+	var del, ff, create, update bool
 	for _, r := range rules {
 		switch r.Type {
 		case "deletion":
 			del = true
 		case "non_fast_forward":
 			ff = true
-		case "creation", "update":
-			return fail()
+		case "creation":
+			create = true
+		case "update":
+			update = true
 		}
 	}
-	if !del || !ff || p.main(ctx, base, tree) != nil {
+	if !del || !ff || !create || !update || p.main(ctx, base, tree) != nil {
 		return fail()
 	}
 	for _, e := range changes {

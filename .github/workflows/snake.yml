@@ -55,11 +55,12 @@ jobs:
 
   publish:
     needs: generate
-    if: github.event_name != 'pull_request' && github.repository == 'sherzot/sherzot' && github.ref == 'refs/heads/main'
+    if: vars.PROFILE_ENGINE_LEGACY_ENABLED == 'true' && github.event_name != 'pull_request' && github.repository == 'sherzot/sherzot' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    environment: profile-engine-legacy-publisher
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -77,9 +78,27 @@ jobs:
         with:
           name: legacy-output
           path: ${{ runner.temp }}/legacy-output
+      - name: Verify artifact digest before credential access
+        env:
+          EXPECTED_DIGEST: ${{ needs.generate.outputs.digest }}
+          STAGE: ${{ runner.temp }}/legacy-output
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          test "$(python scripts/publish_legacy.py digest output "$STAGE")" = "$EXPECTED_DIGEST"
+      - name: Mint legacy-only repository installation token
+        id: legacy-app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.PROFILE_ENGINE_LEGACY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PROFILE_ENGINE_LEGACY_APP_PRIVATE_KEY }}
+          owner: sherzot
+          repositories: sherzot
+          permission-contents: write
+          skip-token-revoke: false
       - name: Publish only fixed SVGs by fast-forward
         env:
-          GITHUB_TOKEN: ${{ github.token }}
+          LEGACY_APP_TOKEN: ${{ steps.legacy-app.outputs.token }}
           EXPECTED_DIGEST: ${{ needs.generate.outputs.digest }}
           STAGE: ${{ runner.temp }}/legacy-output
         run: python scripts/publish_legacy.py publish output "$STAGE"
