@@ -1,0 +1,212 @@
+name: Profile Engine CI
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: profile-engine-ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      GOTOOLCHAIN: local
+      GOWORK: 'off'
+      GOENV: 'off'
+      GOPROXY: 'off'
+      GOSUMDB: 'off'
+      GOFLAGS: -mod=readonly
+      CGO_ENABLED: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Checkout exact event HEAD
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          fetch-tags: false
+          submodules: false
+          lfs: false
+          clean: false
+          allow-unsafe-pr-checkout: false
+      - name: Set up Go 1.27.5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          check-latest: false
+          cache: false
+          architecture: x64
+      - name: Verify exact HEAD and clean checkout
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
+          actual_sha="$(git rev-parse HEAD)"
+          test "$actual_sha" = "$EXPECTED_SHA"
+          actual_tree="$(git rev-parse 'HEAD^{tree}')"
+          [[ "$actual_tree" =~ ^[0-9a-f]{40}$ ]]
+          printf 'Expected SHA: %s\nChecked-out SHA: %s\nChecked-out tree: %s\n' "$EXPECTED_SHA" "$actual_sha" "$actual_tree"
+          state="$(git status --porcelain=v1 --untracked-files=all --ignored=matching)"
+          test -z "$state"
+          git diff --check
+          git diff --cached --check
+      - name: Verify toolchain and dependency policy
+        run: |
+          set -euo pipefail
+          go version
+          test "$(go env GOVERSION)" = go1.27.5
+          test "$(go env GOOS)" = linux
+          test "$(go env GOARCH)" = amd64
+          python3 --version
+          python3 - <<'PY'
+          import hashlib
+          import pathlib
+          import subprocess
+          import sys
+
+          if sys.version_info[:2] != (3, 12):
+              raise SystemExit("Python 3.12 required")
+          expected = "bc5c2f2a0c90fb117e33bcd9fb2d221f7fcf4f80797c519db313d1bfb2803423"
+          if hashlib.sha256(pathlib.Path("go.mod").read_bytes()).hexdigest() != expected:
+              raise SystemExit("go.mod differs from approved dependency policy")
+          paths = subprocess.check_output(["git", "ls-files", "-z"]).split(b"\0")
+          for path in filter(None, paths):
+              parts = path.split(b"/")
+              if path == b"go.mod":
+                  continue
+              if parts[-1] in (b"go.mod", b"go.sum", b"go.work", b"go.work.sum") or b"vendor" in parts:
+                  raise SystemExit("Unexpected tracked module, workspace or vendor path")
+          print("Module file and tracked dependency policy: PASS")
+          PY
+          modules="$(go list -m all)"
+          test "$modules" = github.com/sherzot/sherzot
+          echo "Single main module: PASS"
+      - name: Check Go formatting
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          import subprocess
+
+          raw = subprocess.check_output(["git", "ls-files", "-z", "--", "*.go"])
+          files = ["./" + os.fsdecode(path) for path in raw.split(b"\0") if path]
+          if not files:
+              raise SystemExit("No tracked Go source files")
+          output = subprocess.check_output(["gofmt", "-l", *files], text=True)
+          if output:
+              raise SystemExit("Go formatting check failed:\n" + output)
+          print("Go formatting: PASS")
+          PY
+      - name: Run full Go tests
+        run: |
+          set -euo pipefail
+          go test -json ./... -count=1 | tee "$RUNNER_TEMP/profile-engine-tests.json"
+          python3 - "$RUNNER_TEMP/profile-engine-tests.json" <<'PY'
+          import json
+          import sys
+
+          packages = set()
+          top = set()
+          passed = set()
+          with open(sys.argv[1], encoding="utf-8") as log:
+              for line in log:
+                  event = json.loads(line)
+                  action = event.get("Action")
+                  package = event.get("Package")
+                  test = event.get("Test")
+                  if action in ("fail", "skip"):
+                      raise SystemExit("Go test failure or skip in baseline regression suite")
+                  if action == "pass" and package:
+                      if test:
+                          passed.add((package, test))
+                          if "/" not in test:
+                              top.add((package, test))
+                      else:
+                          packages.add(package)
+          print(f"Package PASS: {len(packages)}; top-level PASS: {len(top)}; test/subtest PASS: {len(passed)}")
+          if len(packages) < 10 or len(top) < 84 or len(passed) < 212:
+              raise SystemExit("Baseline test evidence incomplete")
+          PY
+      - name: Run race tests
+        run: |
+          set -euo pipefail
+          go test -race ./... -count=1
+      - name: Run go vet
+        run: |
+          set -euo pipefail
+          go vet ./...
+      - name: Build all packages
+        run: |
+          set -euo pipefail
+          go build ./...
+      - name: Check aggregate statement coverage
+        run: |
+          set -euo pipefail
+          coverage="$RUNNER_TEMP/profile-engine.coverage.out"
+          go test ./... -count=1 -covermode=atomic -coverprofile="$coverage"
+          go tool cover -func="$coverage"
+          python3 - "$coverage" <<'PY'
+          import re
+          import sys
+
+          total = covered = 0
+          locations = set()
+          with open(sys.argv[1], encoding="utf-8") as profile:
+              if profile.readline().strip() != "mode: atomic":
+                  raise SystemExit("Invalid coverage mode")
+              for line in profile:
+                  parts = line.rstrip("\n").rsplit(" ", 2)
+                  if len(parts) != 3 or not re.fullmatch(r".+:\d+\.\d+,\d+\.\d+", parts[0]):
+                      raise SystemExit("Malformed coverage block")
+                  location, statements, count = parts
+                  if location in locations or not re.fullmatch(r"[0-9]+", statements) or not re.fullmatch(r"[0-9]+", count):
+                      raise SystemExit("Invalid or duplicate coverage block")
+                  locations.add(location)
+                  statements, count = int(statements), int(count)
+                  total += statements
+                  if count > 0:
+                      covered += statements
+          if total == 0:
+              raise SystemExit("Empty coverage profile")
+          print(f"Aggregate coverage: {covered}/{total} statements ({100 * covered / total:.2f}%)")
+          if 100 * covered < 90 * total:
+              raise SystemExit("Aggregate statement coverage below 90%")
+          PY
+      - name: Run metrics regression
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s scripts -p test_metrics.py -v 2>&1 | tee "$RUNNER_TEMP/profile-engine-metrics.log"
+          python3 - "$RUNNER_TEMP/profile-engine-metrics.log" <<'PY'
+          import pathlib
+          import re
+          import sys
+
+          logs = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+          match = re.search(r"^Ran (\d+) tests? in ", logs, re.MULTILINE)
+          if not match or int(match.group(1)) < 7 or not re.search(r"^OK$", logs, re.MULTILINE):
+              raise SystemExit("Existing metrics suite evidence incomplete")
+          print(f"Metrics PASS: {match.group(1)} tests")
+          PY
+      - name: Verify unchanged workspace
+        run: |
+          set -euo pipefail
+          git diff --check
+          git diff --cached --check
+          state="$(git status --porcelain=v1 --untracked-files=all --ignored=matching)"
+          test -z "$state"
+          echo "Profile Engine CI validation: PASS"
