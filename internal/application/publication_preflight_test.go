@@ -218,3 +218,17 @@ func TestPublicationPreflightRejects(t *testing.T) {
 	p.ValidateStage = func(context.Context, application.Candidate) error { return errors.New("secret sentinel") }
 	bad(p, b, s, a, z, context.Background())
 }
+
+func TestPublicationRedactionDoesNotInvokeStageValidation(t *testing.T) {
+	p, b, s := pfFixture(t)
+	existing := pfExisting(t, p, b, s)
+	p.ValidateStage = func(context.Context, application.Candidate) error {
+		t.Fatal("stage must not mask redaction")
+		return application.ErrPreflight
+	}
+	removed := pfChanged(t, s, append([]domain.Project(nil), s.Inventory.Projects[1:]...))
+	out, err := p.Plan(context.Background(), strings.Repeat("a", 40), strings.Repeat("b", 40), existing, removed)
+	if !errors.Is(err, application.ErrRedactionRequired) || len(out) != 0 {
+		t.Fatal("redaction not prioritized")
+	}
+}

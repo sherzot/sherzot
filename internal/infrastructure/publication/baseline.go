@@ -27,7 +27,10 @@ func same(a, b os.FileInfo) bool {
 	if a == nil || b == nil {
 		return a == nil && b == nil
 	}
-	return os.SameFile(a, b) && a.Mode() == b.Mode() && a.Size() == b.Size() &&
+	as, aok := a.Sys().(*syscall.Stat_t)
+	bs, bok := b.Sys().(*syscall.Stat_t)
+	return aok && bok && as.Uid == bs.Uid && as.Gid == bs.Gid && as.Nlink == bs.Nlink &&
+		os.SameFile(a, b) && a.Mode() == b.Mode() && a.Size() == b.Size() &&
 		a.ModTime().Equal(b.ModTime())
 }
 
@@ -195,6 +198,144 @@ func ReadEnrichment(ctx context.Context, path string) (LocalEnrichment, error) {
 func (e LocalEnrichment) Recheck(ctx context.Context) error {
 	n, err := ReadEnrichment(ctx, e.path)
 	if err != nil || !equalRecords(e.records, n.records) {
+		return ErrBaseline
+	}
+	return nil
+}
+
+// LocalStage binds each expected file and directory to a bounded observed
+// identity and exact bytes. This detects drift between observations, not
+// arbitrary concurrent same-UID changes after the final check.
+type LocalStage struct {
+	root      string
+	records   map[string]observed
+	candidate application.Candidate
+}
+
+func StageEntryPolicy(info os.FileInfo, directory bool, uid uint32) bool {
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || stat.Uid != uid {
+		return false
+	}
+	if directory {
+		return info.Mode() == os.ModeDir|0700
+	}
+	return info.Mode() == 0600 && stat.Nlink == 1
+}
+
+// directory reads at most the expected entries plus one. Unlike a recursive
+// walk it does not allocate proportional to untrusted directory contents.
+func stageDirectory(ctx context.Context, root *os.Root, path string, expected []string) (os.FileInfo, error) {
+	if ctx.Err() != nil {
+		return nil, ErrBaseline
+	}
+	st, err := root.Lstat(path)
+	if err != nil || !StageEntryPolicy(st, true, uint32(os.Geteuid())) {
+		return nil, ErrBaseline
+	}
+	f, err := root.OpenFile(path, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, ErrBaseline
+	}
+	defer f.Close()
+	opened, err := f.Stat()
+	if err != nil || !same(st, opened) || !StageEntryPolicy(opened, true, uint32(os.Geteuid())) {
+		return nil, ErrBaseline
+	}
+	entries, err := f.ReadDir(len(expected) + 1)
+	if (err != nil && !errors.Is(err, io.EOF)) || len(entries) != len(expected) {
+		return nil, ErrBaseline
+	}
+	names := make(map[string]bool, len(expected))
+	for _, name := range expected {
+		names[name] = true
+	}
+	for _, e := range entries {
+		if !names[e.Name()] || e.Type()&os.ModeSymlink != 0 {
+			return nil, ErrBaseline
+		}
+	}
+	after, err := f.Stat()
+	if err != nil || !same(st, after) || ctx.Err() != nil {
+		return nil, ErrBaseline
+	}
+	return st, nil
+}
+
+func ReadStage(ctx context.Context, path string, c application.Candidate) (LocalStage, error) {
+	canonical, err := application.NewCandidate(c.Artifacts)
+	if err != nil || !bytes.Equal(canonical.Manifest, c.Manifest) || !ExactPath(path) {
+		return LocalStage{}, ErrBaseline
+	}
+	// Stage must remain outside any checkout, as in the P3 stage policy.
+	for d := path; ; d = filepath.Dir(d) {
+		if _, err := os.Lstat(filepath.Join(d, ".git")); err == nil || !os.IsNotExist(err) {
+			return LocalStage{}, ErrBaseline
+		}
+		if filepath.Dir(d) == d {
+			break
+		}
+	}
+	r, info, err := openDir(path)
+	if err != nil {
+		return LocalStage{}, ErrBaseline
+	}
+	defer r.Close()
+	records := map[string]observed{}
+	dirs := []struct {
+		path  string
+		names []string
+	}{
+		{".", []string{"README.md", "assets", "data", "manifest.json"}},
+		{"assets", []string{"profile-sync"}},
+		{"assets/profile-sync", []string{"featured.svg"}},
+		{"data", []string{"profile-sync"}},
+		{"data/profile-sync", []string{"snapshot.json"}},
+	}
+	for _, d := range dirs {
+		st, err := stageDirectory(ctx, r, d.path, d.names)
+		if err != nil || (d.path == "." && !same(st, info)) {
+			return LocalStage{}, ErrBaseline
+		}
+		records[d.path] = observed{info: st}
+	}
+	artifacts := append(canonical.Artifacts, application.Artifact{Path: application.ManifestPath, Content: canonical.Manifest})
+	for _, a := range artifacts {
+		limit := application.ArtifactLimit(a.Path)
+		if a.Path == application.SnapshotPath {
+			limit = domain.MaxEvidenceBytes
+		}
+		seen := map[string]observed{}
+		data, err := read(ctx, r, a.Path, limit, 0600, seen, false)
+		if err != nil || !bytes.Equal(data, a.Content) || !StageEntryPolicy(seen[a.Path].info, false, uint32(os.Geteuid())) {
+			return LocalStage{}, ErrBaseline
+		}
+		for key, v := range seen {
+			if old, ok := records[key]; ok && !same(old.info, v.info) {
+				return LocalStage{}, ErrBaseline
+			}
+			records[key] = v
+		}
+	}
+	// Re-observe entry sets and metadata after reading all four files.
+	for _, d := range dirs {
+		st, err := stageDirectory(ctx, r, d.path, d.names)
+		if err != nil || !same(st, records[d.path].info) {
+			return LocalStage{}, ErrBaseline
+		}
+	}
+	for _, a := range artifacts {
+		st, err := r.Lstat(a.Path)
+		if err != nil || !same(st, records[a.Path].info) || !StageEntryPolicy(st, false, uint32(os.Geteuid())) {
+			return LocalStage{}, ErrBaseline
+		}
+	}
+	return LocalStage{path, records, canonical}, nil
+}
+
+func (s LocalStage) Recheck(ctx context.Context) error {
+	n, err := ReadStage(ctx, s.root, s.candidate)
+	if err != nil || !equalRecords(s.records, n.records) || ctx.Err() != nil {
 		return ErrBaseline
 	}
 	return nil

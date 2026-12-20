@@ -13,6 +13,7 @@ import (
 	"github.com/sherzot/sherzot/internal/application"
 	"github.com/sherzot/sherzot/internal/domain"
 	"github.com/sherzot/sherzot/internal/infrastructure/evidencejson"
+	"github.com/sherzot/sherzot/internal/infrastructure/publication"
 )
 
 type pfFiles struct {
@@ -246,7 +247,16 @@ func TestPreflightStageOwnerPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !stageEntryPolicy(info, false, uint32(os.Geteuid())) || stageEntryPolicy(info, false, uint32(os.Geteuid())+1) || stageEntryPolicy(info, true, uint32(os.Geteuid())) {
+	if !publication.StageEntryPolicy(info, false, uint32(os.Geteuid())) || publication.StageEntryPolicy(info, false, uint32(os.Geteuid())+1) || publication.StageEntryPolicy(info, true, uint32(os.Geteuid())) {
 		t.Fatal("wrong owner/type policy")
+	}
+}
+
+func TestPreflightRedactionTakesPrecedenceOverStageFailure(t *testing.T) {
+	f := fixturePF(t, true, true)
+	copyPF(t, filepath.Join(f.stage, application.ManifestPath), []byte("{}"), 0600)
+	var out bytes.Buffer
+	if got := dispatchPF(context.Background(), t, f.args, 1, &out); got != "REDACTION_REVIEW_REQUIRED\n" || out.Len() != 0 {
+		t.Fatal("known redaction masked")
 	}
 }

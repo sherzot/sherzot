@@ -5,17 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/sherzot/sherzot/internal/application"
 	"github.com/sherzot/sherzot/internal/infrastructure/evidencejson"
 	"github.com/sherzot/sherzot/internal/infrastructure/publication"
 	"github.com/sherzot/sherzot/internal/infrastructure/render"
-	"github.com/sherzot/sherzot/internal/infrastructure/staging"
 )
 
 func overlaps(a, b string) bool {
@@ -24,39 +21,6 @@ func overlaps(a, b string) bool {
 		return err == nil && r != ".." && !strings.HasPrefix(r, ".."+string(filepath.Separator))
 	}
 	return inside(a, b) || inside(b, a)
-}
-
-// Supplement the existing P3 stage guard with exact mode bits (including
-// rejection of setuid/setgid/sticky) and a testable owner predicate.
-func stageEntryPolicy(info os.FileInfo, directory bool, uid uint32) bool {
-	stat, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || stat.Uid != uid {
-		return false
-	}
-	if directory {
-		return info.Mode() == os.ModeDir|0700
-	}
-	return info.Mode() == 0600 && stat.Nlink == 1
-}
-
-func strictPrivateStage(path string) error {
-	if err := privateStage(path); err != nil {
-		return err
-	}
-	dirs := []string{".", "assets", "assets/profile-sync", "data", "data/profile-sync"}
-	files := []string{application.ReadmePath, application.SVGPath, application.SnapshotPath, application.ManifestPath}
-	for _, group := range []struct {
-		paths     []string
-		directory bool
-	}{{dirs, true}, {files, false}} {
-		for _, rel := range group.paths {
-			info, err := os.Lstat(filepath.Join(path, rel))
-			if err != nil || !stageEntryPolicy(info, group.directory, uint32(os.Geteuid())) {
-				return staging.ErrStage
-			}
-		}
-	}
-	return nil
 }
 
 func preflight(ctx context.Context, args []string, stdout, stderr io.Writer) int {
@@ -113,14 +77,11 @@ func preflight(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	if err != nil {
 		return failed()
 	}
+	var staged publication.LocalStage
 	validate := func(ctx context.Context, c application.Candidate) error {
-		if err := strictPrivateStage(stage); err != nil {
-			return err
-		}
-		if err := (staging.Store{}).Validate(ctx, stage, c); err != nil {
-			return err
-		}
-		return strictPrivateStage(stage)
+		var err error
+		staged, err = publication.ReadStage(ctx, stage, c)
+		return err
 	}
 	p := application.PublicationPreflight{
 		Preview:       application.EnrichedPreview{Renderer: render.Renderer{}, Codec: codec},
@@ -128,10 +89,13 @@ func preflight(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	}
 	report, err := p.Plan(ctx, base, tree, baseline.Contents, s)
 	if errors.Is(err, application.ErrRedactionRequired) {
+		if baseline.Recheck(ctx) != nil || enrichment.Recheck(ctx) != nil || ctx.Err() != nil {
+			return failed()
+		}
 		fmt.Fprintln(stderr, "REDACTION_REVIEW_REQUIRED")
 		return 1
 	}
-	if err != nil || baseline.Recheck(ctx) != nil || enrichment.Recheck(ctx) != nil || ctx.Err() != nil {
+	if err != nil || baseline.Recheck(ctx) != nil || enrichment.Recheck(ctx) != nil || staged.Recheck(ctx) != nil || ctx.Err() != nil {
 		return failed()
 	}
 	if n, err := stdout.Write(report); err != nil || n != len(report) {

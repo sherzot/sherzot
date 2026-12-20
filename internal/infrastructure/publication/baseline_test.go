@@ -163,3 +163,76 @@ func TestLocalEnrichmentAndPaths(t *testing.T) {
 		t.Fatal("canceled baseline")
 	}
 }
+
+func TestLocalStageRecheckRejectsDrift(t *testing.T) {
+	ctx := context.Background()
+	c, err := application.NewCandidate([]application.Artifact{
+		{Path: application.ReadmePath, Content: []byte("readme")},
+		{Path: application.SVGPath, Content: []byte("svg")},
+		{Path: application.SnapshotPath, Content: []byte("snapshot")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []string{"content", "same-byte-replacement", "extra", "mode", "symlink", "fifo", "dir-replacement", "manifest", "cancel"} {
+		t.Run(kind, func(t *testing.T) {
+			root := t.TempDir()
+			if os.Chmod(root, 0700) != nil {
+				t.Fatal("fixture mode")
+			}
+			for _, a := range append(c.Artifacts, application.Artifact{Path: application.ManifestPath, Content: c.Manifest}) {
+				put(t, root, a.Path, a.Content, 0600)
+			}
+			st, err := ReadStage(ctx, root, c)
+			if err != nil || st.Recheck(ctx) != nil {
+				t.Fatalf("valid stage rejected: %v", err)
+			}
+			p := filepath.Join(root, application.ReadmePath)
+			switch kind {
+			case "content":
+				if os.WriteFile(p, []byte("change"), 0600) != nil {
+					t.Fatal("fixture write")
+				}
+			case "same-byte-replacement":
+				replacement := put(t, t.TempDir(), "replacement", []byte("readme"), 0600)
+				if os.Rename(replacement, p) != nil {
+					t.Fatal("replace")
+				}
+			case "extra":
+				put(t, root, "extra", []byte("extra"), 0600)
+			case "mode":
+				if os.Chmod(p, 0644) != nil {
+					t.Fatal("chmod")
+				}
+			case "symlink", "fifo":
+				if os.Rename(p, filepath.Join(t.TempDir(), "original")) != nil {
+					t.Fatal("rename")
+				}
+				if kind == "symlink" {
+					if os.Symlink(filepath.Join(root, application.ManifestPath), p) != nil {
+						t.Fatal("symlink")
+					}
+				} else if syscall.Mkfifo(p, 0600) != nil {
+					t.Fatal("fifo")
+				}
+			case "dir-replacement":
+				if os.Rename(filepath.Join(root, "assets"), filepath.Join(t.TempDir(), "original")) != nil {
+					t.Fatal("rename dir")
+				}
+				put(t, root, application.SVGPath, []byte("svg"), 0600)
+			case "manifest":
+				put(t, root, application.ManifestPath, []byte("{}"), 0600)
+			case "cancel":
+				cctx, cancel := context.WithCancel(ctx)
+				cancel()
+				if st.Recheck(cctx) == nil {
+					t.Fatal("cancel accepted")
+				}
+				return
+			}
+			if st.Recheck(ctx) == nil {
+				t.Fatal("drift accepted")
+			}
+		})
+	}
+}

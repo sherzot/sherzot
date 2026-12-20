@@ -100,7 +100,7 @@ func (p PublicationPreflight) Plan(ctx context.Context, base, tree string, old P
 		}
 	}
 	candidate, err := p.Preview.Plan(ctx, old.Readme, current)
-	if err != nil || p.ValidateStage(ctx, candidate) != nil || ctx.Err() != nil {
+	if err != nil || ctx.Err() != nil {
 		return nil, ErrPreflight
 	}
 	if old.Snapshot != nil {
@@ -113,6 +113,9 @@ func (p PublicationPreflight) Plan(ctx context.Context, base, tree string, old P
 				return nil, ErrRedactionRequired
 			}
 		}
+	}
+	if p.ValidateStage(ctx, candidate) != nil || ctx.Err() != nil {
+		return nil, ErrPreflight
 	}
 	report := PreflightReport{1, true, base, tree, digest(candidate.Manifest), "no_change", make([]PublicationChange, 0, 3)}
 	for _, a := range candidate.Artifacts {
