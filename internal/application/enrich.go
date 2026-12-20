@@ -26,9 +26,19 @@ func (e Enrich) Run(ctx context.Context, prior *domain.EnrichedSnapshot) (domain
 	if err != nil {
 		return domain.EnrichedSnapshot{}, err
 	}
+	for _, g := range first.Groups {
+		for _, r := range g.Repositories {
+			if !domain.CredentialSafeRepository(r) {
+				return domain.EnrichedSnapshot{}, domain.ErrEvidence
+			}
+		}
+	}
 	inv, err := BuildSnapshot(ctx, first, e.Policy, e.Concepts)
 	if err != nil {
 		return domain.EnrichedSnapshot{}, err
+	}
+	if !domain.CredentialSafeInventory(inv) {
+		return domain.EnrichedSnapshot{}, domain.ErrEvidence
 	}
 	e.Source.ReserveFinalDiscovery()
 	repos := map[int64]domain.Repository{}
@@ -81,6 +91,13 @@ func (e Enrich) Run(ctx context.Context, prior *domain.EnrichedSnapshot) (domain
 	last, err := d.Run(ctx)
 	if err != nil {
 		return domain.EnrichedSnapshot{}, err
+	}
+	for _, g := range last.Groups {
+		for _, r := range g.Repositories {
+			if !domain.CredentialSafeRepository(r) {
+				return domain.EnrichedSnapshot{}, domain.ErrEvidence
+			}
+		}
 	}
 	if !reflect.DeepEqual(first, last) {
 		return domain.EnrichedSnapshot{}, domain.ErrEvidence

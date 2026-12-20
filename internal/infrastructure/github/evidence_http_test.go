@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -161,5 +162,129 @@ func TestEvidenceMultiPage(t *testing.T) {
 	e.ReserveFinalDiscovery()
 	if e.budget.reserve != 6 {
 		t.Fatal("reserve")
+	}
+}
+
+func TestStrictP3Pagination(t *testing.T) {
+	p := profile()
+	p.PageSize = 1
+	for _, tc := range []struct {
+		name  string
+		links [][]string
+		rows  []int
+		ok    bool
+	}{
+		{"contradictory last", [][]string{{"last:2"}}, []int{1}, false},
+		{"last lost", [][]string{{"next:2", "last:3"}, {}}, []int{1, 1}, false},
+		{"next beyond last", [][]string{{"next:2", "last:1"}}, []int{1}, false},
+		{"last conflict", [][]string{{"next:2", "last:3"}, {"next:3", "last:4"}}, []int{1, 1}, false},
+		{"duplicate", [][]string{{"last:2", "last:2", "next:2"}}, []int{1}, false},
+		{"bad host", [][]string{{"evil:2"}}, []int{1}, false},
+		{"bad query", [][]string{{"query:2"}}, []int{1}, false},
+		{"malformed", [][]string{{"malformed:2"}}, []int{1}, false},
+		{"prev wrong", [][]string{{"prev:1"}}, []int{1}, false},
+		{"first wrong", [][]string{{"first:2"}}, []int{1}, false},
+		{"jump", [][]string{{"next:3"}}, []int{1}, false},
+		{"empty nonterminal", [][]string{{"next:2"}}, []int{0}, false},
+		{"empty advertised page", [][]string{{"next:2", "last:2"}, {}}, []int{1, 0}, false},
+		{"valid three", [][]string{{"next:2", "last:3"}, {"prev:1", "next:3"}, {"prev:2", "first:1"}}, []int{1, 1, 1}, true},
+		{"valid full terminal", [][]string{{}}, []int{1}, true},
+		{"valid empty first", [][]string{{}}, []int{0}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, err := New(p, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			m := fixtures(t)
+			var rows []map[string]any
+			if json.Unmarshal(m["/users/sherzot/repos"], &rows) != nil {
+				t.Fatal("fixture")
+			}
+			e := newEvidenceClient(c, transportFunc(func(req *http.Request) (*http.Response, error) {
+				page := 0
+				fmt.Sscan(req.URL.Query().Get("page"), &page)
+				if page < 1 || page > len(tc.links) {
+					t.Fatal("unexpected request")
+				}
+				var links []string
+				for _, spec := range tc.links[page-1] {
+					rel, num, _ := strings.Cut(spec, ":")
+					n := 0
+					fmt.Sscan(num, &n)
+					u := c.pageURL(n)
+					if rel == "evil" {
+						u.Host = "evil.example"
+						rel = "next"
+					}
+					if rel == "query" {
+						u.RawQuery += "&extra=1"
+						rel = "next"
+					}
+					if rel == "malformed" {
+						links = append(links, "invalid")
+						continue
+					}
+					links = append(links, fmt.Sprintf("<%s>; rel=%q", u, rel))
+				}
+				row := map[string]any{}
+				for k, v := range rows[0] {
+					row[k] = v
+				}
+				name := fmt.Sprintf("project-%d", page)
+				row["id"] = 123 + page
+				row["name"] = name
+				row["full_name"] = "sherzot/" + name
+				row["html_url"] = "https://github.com/sherzot/" + name
+				body := []map[string]any{}
+				if tc.rows[page-1] == 1 {
+					body = append(body, row)
+				}
+				raw, _ := json.Marshal(body)
+				h := http.Header{}
+				if len(links) > 0 {
+					h["Link"] = links
+				}
+				return response(200, string(raw), h), nil
+			}))
+			for i := 0; i < 2; i++ {
+				got, err := e.ListPublicRepositories(context.Background())
+				if (err == nil) != tc.ok || !tc.ok && got != nil {
+					t.Fatal("pagination verdict")
+				}
+				if tc.ok {
+					n := 0
+					for _, v := range tc.rows {
+						n += v
+					}
+					if len(got) != n {
+						t.Fatal("inventory count")
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestP3UnsafeMetadataBoundary(t *testing.T) {
+	m := fixtures(t)
+	var rows []map[string]any
+	if json.Unmarshal(m["/users/sherzot/repos"], &rows) != nil {
+		t.Fatal("fixture")
+	}
+	bad := "ghr_" + strings.Repeat("X", 36)
+	rows[0]["description"] = bad
+	raw, _ := json.Marshal(rows)
+	m["/users/sherzot/repos"] = raw
+	c := mockEvidence(t, fixtureTransport(t, m))
+	if got, err := c.ListPublicRepositories(context.Background()); err == nil || got != nil || strings.Contains(err.Error(), bad) {
+		t.Fatal("unsafe metadata")
+	}
+	if _, err := c.getEvidence(context.Background(), bad, "", 100, new(any)); err == nil {
+		t.Fatal("unsafe name")
+	}
+	req, _ := http.NewRequest("GET", "https://api.github.com/repos/sherzot/"+bad, nil)
+	if _, err := c.budget.RoundTrip(req); err == nil {
+		t.Fatal("unsafe request")
 	}
 }

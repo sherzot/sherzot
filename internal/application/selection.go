@@ -29,16 +29,21 @@ func ValidateSelection(s Selection, fs []domain.Fact, ss []domain.PinnedSource) 
 	return domain.SummaryFor(fs, ss, s.SelectedFactIDs)
 }
 func FixtureSelection(ctx context.Context, p SummaryProvider, request SelectionRequest, ss []domain.PinnedSource) []string {
+	if request.RepositoryID <= 0 || !domain.IsSHA(request.Revision) || domain.ValidateReferences(request.Facts, ss) != nil {
+		return []string{}
+	}
 	for _, s := range ss {
 		if s.RepositoryID != request.RepositoryID || s.Revision != request.Revision || s.OwnerID != domain.OwnerID {
 			return []string{}
 		}
 	}
 	fallback := domain.DeterministicIDs(request.Facts, ss)
-	if p == nil || ctx.Err() != nil {
+	if len(fallback) == 0 || p == nil || ctx.Err() != nil {
 		return fallback
 	}
-	result, err := p.Select(ctx, request)
+	copyRequest := request
+	copyRequest.Facts = append([]domain.Fact{}, request.Facts...)
+	result, err := p.Select(ctx, copyRequest)
 	if err != nil || ctx.Err() != nil {
 		return fallback
 	}

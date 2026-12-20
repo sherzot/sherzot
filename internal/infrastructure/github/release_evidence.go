@@ -19,11 +19,21 @@ type tagDTO struct {
 	Object objectRef `json:"object"`
 }
 
-func (e *EvidenceClient) release(ctx context.Context, r domain.Repository, rev, tree string) (domain.PinnedSource, domain.Fact, bool) {
+func (e *EvidenceClient) release(ctx context.Context, r domain.Repository, rev, tree string) (domain.PinnedSource, domain.Fact, bool, error) {
 	var rows []releaseDTO
 	h, err := e.getEvidence(ctx, r.Name, "/releases?per_page=10", evidenceResponse, &rows)
-	no := func() (domain.PinnedSource, domain.Fact, bool) { return domain.PinnedSource{}, domain.Fact{}, false }
-	if err != nil || rows == nil || len(rows) > 10 || h.Get("Link") != "" {
+	no := func() (domain.PinnedSource, domain.Fact, bool, error) {
+		return domain.PinnedSource{}, domain.Fact{}, false, nil
+	}
+	if err != nil || rows == nil || len(rows) > 10 {
+		return no()
+	}
+	for _, v := range rows {
+		if domain.CredentialShaped(v.Tag) {
+			return domain.PinnedSource{}, domain.Fact{}, false, domain.ErrEvidence
+		}
+	}
+	if h.Get("Link") != "" {
 		return no()
 	}
 	var picked releaseDTO
@@ -58,5 +68,5 @@ func (e *EvidenceClient) release(ctx context.Context, r domain.Repository, rev, 
 	}
 	release := domain.ReleaseEvidence{ID: picked.ID, Tag: picked.Tag, Prerelease: *picked.Prerelease, Commit: rev}
 	s := domain.PinnedSource{OwnerID: r.OwnerID, RepositoryID: r.ID, Revision: rev, TreeSHA: tree, ContentSHA256: domain.CanonicalDigest(&release), Release: &release}
-	return s, domain.NewFact(domain.ReleaseFact, s, "release", 0, picked.Tag), true
+	return s, domain.NewFact(domain.ReleaseFact, s, "release", 0, picked.Tag), true, nil
 }

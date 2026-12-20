@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"regexp"
 	"sort"
 	"strings"
 	"unicode"
@@ -29,10 +30,38 @@ type Fact struct {
 
 func (f Fact) ComputeID() string { f.ID = ""; return CanonicalDigest(f) }
 
+// CredentialShaped is a deterministic P3-only heuristic, not a secret scanner.
+// Callers enforce their existing input size limits before examining text.
+var credentialPatterns = []*regexp.Regexp{
+	regexp.MustCompile(`(?i)(?:gh[pousr]_[a-z0-9]{20,}|github_pat_[a-z0-9_]{20,}|sk-[a-z0-9_-]{20,}|(?:akia|asia)[a-z0-9]{16})`),
+	regexp.MustCompile(`(?i)-----BEGIN (?:[a-z0-9]+ )*PRIVATE KEY-----`),
+	regexp.MustCompile(`(?i)bearer[[:space:]]+[a-z0-9_./+=-]{20,}`),
+	regexp.MustCompile(`(?i)eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`),
+	regexp.MustCompile(`(?i)(?:password|token|secret|api[ _-]?key)[[:space:]]*["']?[[:space:]]*[:=][[:space:]]*["']?[a-z0-9_./+@%=!#$^&*-]{12,}`),
+}
+
+func CredentialShaped(s string) bool {
+	for _, pattern := range credentialPatterns {
+		if pattern.MatchString(s) {
+			return true
+		}
+	}
+	return false
+}
+
+func credentialFree(values ...string) bool {
+	for _, v := range values {
+		if CredentialShaped(v) {
+			return false
+		}
+	}
+	return true
+}
+
 // Only bounded neutral plain text is retained; punctuation that could become
 // markup, URLs, commands or credential-shaped fragments is rejected.
 func SafeFactText(s string) bool {
-	if !utf8.ValidString(s) || s == "" || utf8.RuneCountInString(s) > 120 || strings.Join(strings.Fields(s), " ") != s {
+	if CredentialShaped(s) || !utf8.ValidString(s) || s == "" || utf8.RuneCountInString(s) > 120 || strings.Join(strings.Fields(s), " ") != s {
 		return false
 	}
 	for _, r := range s {
@@ -143,41 +172,99 @@ func Sentence(f Fact, s PinnedSource) string {
 	}
 	return ""
 }
-func SummaryFor(fs []Fact, sources []PinnedSource, ids []string) (string, error) {
+
+type referenceIndex struct {
+	facts   map[string]Fact
+	sources map[string]PinnedSource
+}
+
+// indexReferences validates the entire bounded set, not just selected facts.
+func indexReferences(fs []Fact, ss []PinnedSource) (referenceIndex, error) {
+	idx := referenceIndex{map[string]Fact{}, map[string]PinnedSource{}}
+	if len(fs) > MaxFacts || len(ss) > 4 || (len(fs) == 0) != (len(ss) == 0) {
+		return referenceIndex{}, ErrEvidence
+	}
+	if len(ss) == 0 {
+		return idx, nil
+	}
+	first := ss[0]
+	p := Project{RepositoryID: first.RepositoryID}
+	if p.RepositoryID <= 0 {
+		return referenceIndex{}, ErrEvidence
+	}
+	paths := map[string]bool{}
+	readmes, manifests, releases := 0, 0, 0
+	for _, source := range ss {
+		id := source.ID()
+		if _, exists := idx.sources[id]; exists || paths[source.Path] || source.TreeSHA != first.TreeSHA || !source.Validate(p, first.Revision) || !credentialFree(source.Path) {
+			return referenceIndex{}, ErrEvidence
+		}
+		paths[source.Path] = true
+		idx.sources[id] = source
+		if source.Release != nil {
+			releases++
+		} else if IsReadme(source.Path) {
+			readmes++
+		} else {
+			manifests++
+		}
+	}
+	if readmes > 1 || manifests > 2 || releases > 1 {
+		return referenceIndex{}, ErrEvidence
+	}
+	used := map[string]bool{}
+	for _, fact := range fs {
+		source, ok := idx.sources[fact.SourceID]
+		if _, exists := idx.facts[fact.ID]; exists || !ok || !credentialFree(fact.Selector) || !fact.Validate(source) {
+			return referenceIndex{}, ErrEvidence
+		}
+		idx.facts[fact.ID] = fact
+		used[fact.SourceID] = true
+	}
+	if len(used) != len(idx.sources) {
+		return referenceIndex{}, ErrEvidence
+	}
+	return idx, nil
+}
+
+func ValidateReferences(fs []Fact, sources []PinnedSource) error {
+	_, err := indexReferences(fs, sources)
+	return err
+}
+
+func (idx referenceIndex) summary(ids []string) (string, error) {
 	if ids == nil || len(ids) > 3 {
 		return "", ErrEvidence
 	}
 	seen := map[string]bool{}
 	var parts []string
 	for _, id := range ids {
-		if seen[id] {
+		f, ok := idx.facts[id]
+		if !ok || seen[id] {
 			return "", ErrEvidence
 		}
 		seen[id] = true
-		found := false
-		for _, f := range fs {
-			if f.ID == id {
-				for _, s := range sources {
-					if s.ID() == f.SourceID && f.Validate(s) {
-						parts = append(parts, Sentence(f, s))
-						found = true
-						break
-					}
-				}
-				break
-			}
-		}
-		if !found {
-			return "", ErrEvidence
-		}
+		parts = append(parts, Sentence(f, idx.sources[f.SourceID]))
 	}
 	summary := strings.Join(parts, "; ")
-	if utf8.RuneCountInString(summary) > MaxDisplay {
+	if utf8.RuneCountInString(summary) > MaxDisplay || CredentialShaped(summary) {
 		return "", ErrEvidence
 	}
 	return summary, nil
 }
+
+func SummaryFor(fs []Fact, sources []PinnedSource, ids []string) (string, error) {
+	idx, err := indexReferences(fs, sources)
+	if err != nil {
+		return "", err
+	}
+	return idx.summary(ids)
+}
 func DeterministicIDs(fs []Fact, sources []PinnedSource) []string {
+	idx, err := indexReferences(fs, sources)
+	if err != nil {
+		return []string{}
+	}
 	sorted := append([]Fact{}, fs...)
 	SortFacts(sorted, sources)
 	ids := []string{}
@@ -186,7 +273,7 @@ func DeterministicIDs(fs []Fact, sources []PinnedSource) []string {
 			break
 		}
 		try := append(append([]string{}, ids...), f.ID)
-		if _, err := SummaryFor(fs, sources, try); err == nil {
+		if _, err := idx.summary(try); err == nil {
 			ids = try
 		}
 	}

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -58,7 +59,7 @@ func (e *EvidenceClient) metadata(ctx context.Context, r domain.Repository) erro
 		return err
 	}
 	actual, ok, err := d.repository(e.client)
-	if err != nil || !ok || !reflect.DeepEqual(r, actual) {
+	if err != nil || !ok || !domain.CredentialSafeRepository(actual) || !reflect.DeepEqual(r, actual) {
 		return ErrVisibility
 	}
 	return nil
@@ -85,6 +86,9 @@ func (e *EvidenceClient) pin(ctx context.Context, r domain.Repository) (string, 
 }
 func (e *EvidenceClient) Collect(ctx context.Context, r domain.Repository) (application.EvidenceResult, error) {
 	var result application.EvidenceResult
+	if !domain.CredentialSafeRepository(r) {
+		return result, domain.ErrEvidence
+	}
 	if !e.CanCollect() {
 		result.Reason = "budget"
 		return result, nil
@@ -106,9 +110,16 @@ func (e *EvidenceClient) Collect(ctx context.Context, r domain.Repository) (appl
 	var commit gitCommit
 	if _, err = e.getEvidence(ctx, r.Name, "/git/commits/"+pin, evidenceResponse, &commit); err == nil && commit.SHA == pin && domain.IsSHA(commit.Tree.SHA) {
 		var treeOK bool
-		result.Sources, result.Facts, treeOK = e.rootEvidence(ctx, r, pin, commit.Tree.SHA)
+		result.Sources, result.Facts, treeOK, err = e.rootEvidence(ctx, r, pin, commit.Tree.SHA)
+		if err != nil {
+			return application.EvidenceResult{}, err
+		}
 		if treeOK {
-			if s, f, ok := e.release(ctx, r, pin, commit.Tree.SHA); ok {
+			s, f, ok, releaseErr := e.release(ctx, r, pin, commit.Tree.SHA)
+			if releaseErr != nil {
+				return application.EvidenceResult{}, releaseErr
+			}
+			if ok {
 				if len(result.Facts) < domain.MaxFacts {
 					result.Sources = append(result.Sources, s)
 					result.Facts = append(result.Facts, f)
@@ -125,15 +136,15 @@ func (e *EvidenceClient) Collect(ctx context.Context, r domain.Repository) (appl
 	}
 	return result, nil
 }
-func (e *EvidenceClient) rootEvidence(ctx context.Context, r domain.Repository, rev, tree string) ([]domain.PinnedSource, []domain.Fact, bool) {
+func (e *EvidenceClient) rootEvidence(ctx context.Context, r domain.Repository, rev, tree string) ([]domain.PinnedSource, []domain.Fact, bool, error) {
 	var t treeDTO
 	if _, err := e.getEvidence(ctx, r.Name, "/git/trees/"+tree, treeResponse, &t); err != nil || t.SHA != tree || t.Truncated == nil || *t.Truncated || t.Tree == nil || len(t.Tree) > 2048 {
-		return nil, nil, false
+		return nil, nil, false, nil
 	}
 	byPath := map[string]treeItem{}
 	for _, v := range t.Tree {
 		if _, ok := byPath[v.Path]; ok {
-			return nil, nil, false
+			return nil, nil, false, nil
 		}
 		byPath[v.Path] = v
 	}
@@ -162,6 +173,9 @@ func (e *EvidenceClient) rootEvidence(ctx context.Context, r domain.Repository, 
 		if !ok {
 			continue
 		}
+		if domain.CredentialShaped(string(data)) {
+			return nil, nil, false, domain.ErrEvidence
+		}
 		s := domain.PinnedSource{OwnerID: r.OwnerID, RepositoryID: r.ID, Revision: rev, TreeSHA: tree, Path: p, Mode: item.Mode, BlobSHA: item.SHA, Size: len(data), ContentSHA256: domain.Digest(data)}
 		fs := extract(s, data)
 		// Reserve room for structural facts from both manifests and release.
@@ -177,7 +191,7 @@ func (e *EvidenceClient) rootEvidence(ctx context.Context, r domain.Repository, 
 			facts = append(facts, fs...)
 		}
 	}
-	return sources, facts, true
+	return sources, facts, true, nil
 }
 func (e *EvidenceClient) blob(ctx context.Context, name string, t treeItem) ([]byte, bool) {
 	var b blobDTO
@@ -198,35 +212,178 @@ func (e *EvidenceClient) blob(ctx context.Context, name string, t treeItem) ([]b
 	h.Write(raw)
 	return raw, hex.EncodeToString(h.Sum(nil)) == t.SHA
 }
+
+// fenceLine accepts only top-level fences (up to three ASCII spaces).
+func fenceLine(line string) (byte, int, string) {
+	trimmed := strings.TrimLeft(line, " ")
+	if len(line)-len(trimmed) > 3 || len(trimmed) == 0 || (trimmed[0] != '`' && trimmed[0] != '~') {
+		return 0, 0, ""
+	}
+	ch := trimmed[0]
+	n := 0
+	for n < len(trimmed) && trimmed[n] == ch {
+		n++
+	}
+	if n < 3 {
+		return 0, 0, ""
+	}
+	return ch, n, trimmed[n:]
+}
+
+// Restrict extraction to conservative top-level blocks. Unsupported HTML
+// syntax suppresses the remainder instead of guessing where a block ends.
+var htmlTag = regexp.MustCompile(`(?i)</?([a-z][a-z0-9-]*)(?:[ \t]+[^<>]*)?[ \t]*/?>`)
+var containerLine = regexp.MustCompile(`^(?:>|[-+*][ \t]|[0-9]{1,9}[.)][ \t])`)
+
+func rawHTMLTag(name string) bool {
+	return name == "pre" || name == "script" || name == "style" || name == "textarea"
+}
+func voidHTMLTag(name string) bool {
+	switch name {
+	case "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr":
+		return true
+	}
+	return false
+}
+
+// htmlContext handles conservative explicit tag balance. Comments are handled
+// first; nested tags must balance. Raw blocks only recognize their own close.
+func htmlContext(line string, stack []string) ([]string, bool) {
+	if len(stack) > 0 && rawHTMLTag(stack[len(stack)-1]) {
+		tag := stack[len(stack)-1]
+		if strings.EqualFold(strings.TrimSpace(line), "</"+tag+">") {
+			return stack[:len(stack)-1], true
+		}
+		return stack, true
+	}
+	matches := htmlTag.FindAllStringSubmatchIndex(line, -1)
+	if len(matches) == 0 {
+		return stack, !strings.HasPrefix(strings.TrimSpace(line), "<")
+	}
+	for _, m := range matches {
+		token := line[m[0]:m[1]]
+		if strings.ContainsAny(token, "\"'") { // decline ambiguous quoted attributes
+			// ordinary quoted attributes are allowed only if angle-free and balanced.
+			if strings.Count(token, "\"")%2 != 0 || strings.Count(token, "'")%2 != 0 {
+				return stack, false
+			}
+		}
+		name := strings.ToLower(line[m[2]:m[3]])
+		if strings.HasPrefix(token, "</") {
+			if len(stack) == 0 || stack[len(stack)-1] != name || !strings.EqualFold(token, "</"+name+">") {
+				return stack, false
+			}
+			stack = stack[:len(stack)-1]
+		} else if !voidHTMLTag(name) {
+			if len(stack) >= 64 {
+				return stack, false
+			}
+			stack = append(stack, name)
+		}
+	}
+	// A malformed/unmatched tag-like fragment can hide another opener.
+	rest := htmlTag.ReplaceAllString(line, "")
+	if strings.ContainsAny(rest, "<>") {
+		return stack, false
+	}
+	return stack, true
+}
+
 func extract(s domain.PinnedSource, b []byte) []domain.Fact {
 	if domain.IsReadme(s.Path) {
 		out := []domain.Fact{}
 		plannedDepth := 0
-		fence := ""
+		var fence byte
+		fenceLen := 0
 		comment := false
+		container := false
+		htmlNeedsBlank := false
+		html := []string{}
 		for i, l := range strings.Split(string(b), "\n") {
 			l = strings.TrimSuffix(l, "\r")
 			trim := strings.TrimSpace(l)
+			if fence != 0 {
+				ch, n, tail := fenceLine(l)
+				if ch == fence && n >= fenceLen && strings.TrimSpace(tail) == "" {
+					fence = 0
+				}
+				continue
+			}
 			if comment {
-				if strings.Contains(trim, "-->") {
+				if _, after, ok := strings.Cut(trim, "-->"); ok {
+					if strings.TrimSpace(after) != "" {
+						break
+					}
 					comment = false
 				}
 				continue
 			}
-			if strings.Contains(trim, "<!--") {
-				comment = !strings.Contains(trim, "-->")
-				continue
+			// Recognize a top-level fence before interpreting HTML-looking
+			// text in its info string. In a container, decline ambiguity.
+			if !container && len(html) == 0 && !htmlNeedsBlank {
+				if ch, n, tail := fenceLine(l); ch != 0 {
+					if ch == '`' && strings.ContainsRune(tail, '`') {
+						break
+					}
+					fence, fenceLen = ch, n
+					continue
+				}
 			}
-			if strings.HasPrefix(trim, "```") || strings.HasPrefix(trim, "~~~") {
-				tag := trim[:3]
-				if fence == "" {
-					fence = tag
-				} else if fence == tag {
-					fence = ""
+			if len(html) > 0 && rawHTMLTag(html[len(html)-1]) {
+				var ok bool
+				html, ok = htmlContext(l, html)
+				if !ok {
+					break
 				}
 				continue
 			}
-			if fence != "" {
+			if strings.Contains(trim, "<!--") {
+				before, after, _ := strings.Cut(trim, "<!--")
+				if strings.TrimSpace(before) != "" {
+					break
+				}
+				_, tail, closed := strings.Cut(after, "-->")
+				if closed && strings.TrimSpace(tail) != "" {
+					break
+				}
+				comment = !closed
+				continue
+			}
+			if len(html) > 0 || strings.HasPrefix(trim, "<") {
+				// Non-raw HTML blocks can contain Markdown-looking text until
+				// a blank line even after explicit closing tags.
+				if len(html) == 0 {
+					match := htmlTag.FindStringSubmatch(trim)
+					if len(match) != 2 || !rawHTMLTag(strings.ToLower(match[1])) {
+						htmlNeedsBlank = true
+					}
+				}
+				var ok bool
+				html, ok = htmlContext(l, html)
+				if !ok {
+					break
+				}
+				continue
+			}
+			if trim == "" {
+				container = false
+				htmlNeedsBlank = false
+				continue
+			}
+			if htmlNeedsBlank {
+				continue
+			}
+			if containerLine.MatchString(trim) {
+				if strings.Contains(trim, "```") || strings.Contains(trim, "~~~") {
+					break
+				}
+				container = true
+				continue
+			}
+			if container {
+				if strings.HasPrefix(trim, "```") || strings.HasPrefix(trim, "~~~") {
+					break
+				}
 				continue
 			}
 			n := len(l) - len(strings.TrimLeft(l, "#"))

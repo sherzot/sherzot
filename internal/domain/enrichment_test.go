@@ -2,6 +2,7 @@ package domain
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -92,5 +93,71 @@ func TestCacheRevisionAndRename(t *testing.T) {
 	b, err := PinnedEntry(p, revision, []PinnedSource{s}, []Fact{f})
 	if err != nil || a.RepositoryID != b.RepositoryID || a.CacheKey == b.CacheKey {
 		t.Fatal("rename", err)
+	}
+}
+
+func TestCredentialSnapshotAndPolicyKey(t *testing.T) {
+	p := fixtureProject(t)
+	e := MetadataEntry(p, "budget")
+	// Reconstruct the retired key exactly, then reseal the old fingerprint.
+	oldKey := CanonicalDigest(struct {
+		Schema                                                   int
+		Generator, Extractor, Selection, Provider, Model, Prompt string
+		OwnerID, RepoID                                          int64
+		Metadata                                                 string
+		Revision                                                 *string
+		Sources                                                  []PinnedSource
+		Facts                                                    []Fact
+		Reason                                                   string
+	}{EvidenceSchema, EvidenceGenerator, "root-allowlist-v1", "rank-v1", "deterministic", "none", "none", OwnerID, p.RepositoryID, p.Fingerprint, e.SourceRevision, e.Sources, e.Facts, e.ReasonCode})
+	if e.CacheKey == oldKey {
+		t.Fatal("policy cache not invalidated")
+	}
+	old := e
+	old.CacheKey = oldKey
+	old.Fingerprint = old.fingerprint()
+	if old.Valid(p) {
+		t.Fatal("retired cache accepted")
+	}
+	bad := "ghs_" + strings.Repeat("X", 36)
+	for _, cat := range Categories() {
+		for _, mut := range []func(*Project){func(v *Project) { v.Summary.Text = bad }, func(v *Project) { v.Topics = []string{strings.ToLower(bad)} }, func(v *Project) { v.Language = bad }, func(v *Project) { v.DefaultBranch = bad }, func(v *Project) { v.FullName = Owner + "/" + bad; v.URL = "https://github.com/" + v.FullName }} {
+			q := p
+			q.Category = cat
+			mut(&q)
+			q.Fingerprint = Fingerprint(q)
+			reason := "ineligible"
+			if Eligible(q) {
+				reason = "budget"
+			}
+			inv, err := NewSnapshot([]Project{q}, []Concept{})
+			if err != nil {
+				t.Fatal("v1 compatibility", err)
+			}
+			m := MetadataEntry(q, reason)
+			if _, err := NewEnrichedSnapshot(inv, []EnrichedEntry{m}); err == nil || m.Valid(q) {
+				t.Fatal("unsafe metadata")
+			}
+			if _, err := PinnedEntry(q, revision, nil, nil); err == nil {
+				t.Fatal("unsafe fallback")
+			}
+		}
+	}
+	inv, err := NewSnapshot([]Project{p}, []Concept{{Key: "test", Title: "Test", Description: bad, Kind: "owner_managed"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewEnrichedSnapshot(inv, []EnrichedEntry{e}); err == nil {
+		t.Fatal("unsafe concept")
+	}
+	s := fixtureSource(p, "README.md")
+	f := NewFact(DocumentedFact, s, "heading", 1, bad)
+	if _, err := PinnedEntry(p, revision, []PinnedSource{s}, []Fact{f}); err == nil {
+		t.Fatal("unsafe fact")
+	}
+	e.SummaryText = bad
+	e.Seal(p)
+	if e.Valid(p) {
+		t.Fatal("resealed unsafe summary")
 	}
 }

@@ -2,7 +2,10 @@ package github
 
 import (
 	"context"
+	"crypto/sha1"
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"strings"
@@ -140,8 +143,8 @@ func TestRootBlobIntegrityAndLimits(t *testing.T) {
 		m[prefix+"/git/trees/"+tree] = raw
 		c := mockEvidence(t, fixtureTransport(t, m))
 		r := repoFixture(t, c)
-		ss, _, ok := c.rootEvidence(ctx, r, rev, tree)
-		if !ok {
+		ss, _, ok, err := c.rootEvidence(ctx, r, rev, tree)
+		if err != nil || !ok {
 			t.Fatal("root")
 		}
 		for _, s := range ss {
@@ -174,7 +177,117 @@ func TestRootBlobIntegrityAndLimits(t *testing.T) {
 	m[prefix+"/git/trees/"+tree] = raw
 	c := mockEvidence(t, fixtureTransport(t, m))
 	r := repoFixture(t, c)
-	if _, _, ok := c.rootEvidence(ctx, r, rev, tree); ok {
+	if _, _, ok, err := c.rootEvidence(ctx, r, rev, tree); ok || err != nil {
 		t.Fatal("duplicate tree")
+	}
+}
+
+func TestReviewHeadingContext(t *testing.T) {
+	f := strings.Repeat(string(rune(96)), 3)
+	src := domain.PinnedSource{Path: "README.md", Size: 1024}
+	for _, tc := range []struct {
+		name, body string
+		want       []string
+	}{
+		{"nested fence", "# Overview\n" + f + string(rune(96)) + "markdown\n" + f + "\n# Hidden\n" + f + "\n" + f + string(rune(96)) + "\n# Next", []string{"Overview", "Next"}},
+		{"fence info HTML", f + "html <!--\n# Hidden\n" + f + "\n# Next", []string{"Next"}},
+		{"invalid closing", f + "go\n" + f + "not-close\n# Hidden\n~~~\n# Hidden\n" + f + "\n# Next", []string{"Next"}},
+		{"tilde CRLF", "~~~text\r\n    ~~~\r\n# Hidden\r\n~~~~   \r\n# Next", []string{"Next"}},
+		{"html pre", "<pre>\n# Hidden\n</pre>\n# Next", []string{"Next"}},
+		{"html nested", "<div align=\"center\">\n<div>\n# Hidden\n</div>\n# Hidden\n</div>\n# Hidden\n\n# Next", []string{"Next"}},
+		{"html raw", "<script>\n# Hidden\n</script>\n# Next", []string{"Next"}},
+		{"html unclosed", "<div/>\n# Hidden", nil},
+		{"comment", "<!--\n# Hidden\n-->\n# Next", []string{"Next"}},
+		{"mixed comment", "<!-- --> <pre>\n# Hidden", nil},
+		{"ambiguous HTML", "<div\n# Hidden", nil},
+		{"indent and quote", "    # Hidden\n> # Hidden\n# Hidden\n\n# Next", []string{"Next"}},
+		{"list nested", "- Example\n    " + f + "\n# Hidden", nil},
+		{"roadmap", "# Roadmap\n" + f + "\n# Hidden\n" + f + "\n## Future work\n# Overview", []string{"Roadmap", "Future work", "Overview"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := extract(src, []byte(tc.body))
+			if len(got) != len(tc.want) {
+				t.Fatalf("fact count %d expected %d", len(got), len(tc.want))
+			}
+			for i, v := range tc.want {
+				if got[i].Value != v {
+					t.Fatal("wrong heading")
+				}
+			}
+			if tc.name == "roadmap" && (got[1].Kind != domain.PlannedFact || got[2].Kind != domain.DocumentedFact) {
+				t.Fatal("planned context lost")
+			}
+		})
+	}
+}
+
+func replaceBlobFixture(t *testing.T, m map[string]json.RawMessage, path, body string) {
+	t.Helper()
+	prefix := "/repos/sherzot/sample"
+	key := prefix + "/git/trees/" + strings.Repeat("b", 40)
+	var tree treeDTO
+	if json.Unmarshal(m[key], &tree) != nil {
+		t.Fatal("fixture tree")
+	}
+	found := false
+	for i := range tree.Tree {
+		if tree.Tree[i].Path != path {
+			continue
+		}
+		raw := []byte(body)
+		h := sha1.New()
+		fmt.Fprintf(h, "blob %d%c", len(raw), 0)
+		h.Write(raw)
+		sha := fmt.Sprintf("%x", h.Sum(nil))
+		tree.Tree[i].SHA = sha
+		tree.Tree[i].Size = len(raw)
+		data, _ := json.Marshal(blobDTO{SHA: sha, Size: len(raw), Encoding: "base64", Content: base64.StdEncoding.EncodeToString(raw)})
+		m[prefix+"/git/blobs/"+sha] = data
+		found = true
+	}
+	if !found {
+		t.Fatal("fixture path missing")
+	}
+	m[key], _ = json.Marshal(tree)
+}
+
+func TestCollectCredentialAndContext(t *testing.T) {
+	ctx := context.Background()
+	bad := "ghs_" + strings.Repeat("X", 36)
+	for _, path := range []string{"README.md", "go.mod"} {
+		m := fixtures(t)
+		replaceBlobFixture(t, m, path, "# Overview\n<!-- "+bad+" -->\n")
+		c := mockEvidence(t, fixtureTransport(t, m))
+		r := repoFixture(t, c)
+		result, err := c.Collect(ctx, r)
+		if err != domain.ErrEvidence || result.Facts != nil || result.Sources != nil {
+			t.Fatal("unsafe verified blob not fatal")
+		}
+	}
+	m := fixtures(t)
+	f := strings.Repeat(string(rune(96)), 3)
+	replaceBlobFixture(t, m, "README.md", "# Overview\n"+f+string(rune(96))+"\n"+f+"\n# Hidden\n"+f+string(rune(96))+"\n")
+	c := mockEvidence(t, fixtureTransport(t, m))
+	r := repoFixture(t, c)
+	v, err := c.Collect(ctx, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, fact := range v.Facts {
+		if fact.Value == "Hidden" {
+			t.Fatal("code fact")
+		}
+		if fact.Value == "Overview" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("valid fact lost")
+	}
+	before := c.budget.attempts
+	r.DefaultBranch = bad
+	if _, err := c.Collect(ctx, r); err != domain.ErrEvidence || c.budget.attempts != before {
+		t.Fatal("unsafe branch request")
 	}
 }

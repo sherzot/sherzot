@@ -27,15 +27,15 @@ type EnrichedSnapshot struct {
 
 func (e EnrichedEntry) key(p Project) string {
 	return CanonicalDigest(struct {
-		Schema                                                   int
-		Generator, Extractor, Selection, Provider, Model, Prompt string
-		OwnerID, RepoID                                          int64
-		Metadata                                                 string
-		Revision                                                 *string
-		Sources                                                  []PinnedSource
-		Facts                                                    []Fact
-		Reason                                                   string
-	}{EvidenceSchema, EvidenceGenerator, "root-allowlist-v1", "rank-v1", "deterministic", "none", "none", OwnerID, p.RepositoryID, p.Fingerprint, e.SourceRevision, e.Sources, e.Facts, e.ReasonCode})
+		Schema                                                               int
+		Generator, Extractor, Selection, Credential, Provider, Model, Prompt string
+		OwnerID, RepoID                                                      int64
+		Metadata                                                             string
+		Revision                                                             *string
+		Sources                                                              []PinnedSource
+		Facts                                                                []Fact
+		Reason                                                               string
+	}{EvidenceSchema, EvidenceGenerator, "root-allowlist-v2", "rank-v2", "credential-fail-closed-v1", "deterministic", "none", "none", OwnerID, p.RepositoryID, p.Fingerprint, e.SourceRevision, e.Sources, e.Facts, e.ReasonCode})
 }
 func (e EnrichedEntry) fingerprint() string { e.Fingerprint = ""; return CanonicalDigest(e) }
 func (e *EnrichedEntry) Seal(p Project)     { e.CacheKey = e.key(p); e.Fingerprint = e.fingerprint() }
@@ -46,12 +46,38 @@ func fallbackReason(s string) bool {
 	}
 	return false
 }
+
+// CredentialSafeRepository checks every public metadata string before P3
+// constructs a request or projects metadata into the v2 inventory.
+func CredentialSafeRepository(r Repository) bool {
+	return credentialFree(r.Owner, r.Name, r.FullName, r.Description, r.URL, r.DefaultBranch, r.Language, r.Visibility) && credentialFree(r.Topics...)
+}
+func credentialSafeProject(p Project) bool {
+	return credentialFree(p.FullName, p.URL, string(p.Category), p.Visibility, p.DefaultBranch, p.Language, p.Summary.Kind, p.Summary.Text) && credentialFree(p.Topics...)
+}
+func CredentialSafeInventory(s Snapshot) bool {
+	for _, p := range s.Projects {
+		if !credentialSafeProject(p) {
+			return false
+		}
+	}
+	for _, c := range s.Concepts {
+		if !credentialFree(c.Key, c.Title, c.Description, c.Kind) {
+			return false
+		}
+	}
+	return true
+}
+
 func MetadataEntry(p Project, reason string) EnrichedEntry {
 	e := EnrichedEntry{RepositoryID: p.RepositoryID, EvidenceState: "metadata_only", ReasonCode: reason, Sources: []PinnedSource{}, Facts: []Fact{}, SelectedFactIDs: []string{}, SummaryText: MetadataSummary(p)}
 	e.Seal(p)
 	return e
 }
 func PinnedEntry(p Project, revision string, ss []PinnedSource, fs []Fact) (EnrichedEntry, error) {
+	if !credentialSafeProject(p) || ValidateReferences(fs, ss) != nil {
+		return EnrichedEntry{}, ErrEvidence
+	}
 	if len(fs) == 0 {
 		return MetadataEntry(p, "no_safe_evidence"), nil
 	}
@@ -72,7 +98,7 @@ func PinnedEntry(p Project, revision string, ss []PinnedSource, fs []Fact) (Enri
 }
 func Eligible(p Project) bool { return p.Category == Featured || p.Category == Standard }
 func (e EnrichedEntry) Valid(p Project) bool {
-	if e.RepositoryID != p.RepositoryID || e.Sources == nil || e.Facts == nil || e.SelectedFactIDs == nil || e.CacheKey != e.key(p) || e.Fingerprint != e.fingerprint() {
+	if !credentialSafeProject(p) || !credentialFree(e.SummaryText, e.EvidenceState, e.ReasonCode) || e.RepositoryID != p.RepositoryID || e.Sources == nil || e.Facts == nil || e.SelectedFactIDs == nil || e.CacheKey != e.key(p) || e.Fingerprint != e.fingerprint() {
 		return false
 	}
 	if e.EvidenceState == "metadata_only" {
@@ -129,7 +155,7 @@ func NewEnrichedSnapshot(s Snapshot, entries []EnrichedEntry) (EnrichedSnapshot,
 	return e, e.Validate()
 }
 func (e EnrichedSnapshot) Validate() error {
-	if e.SchemaVersion != EvidenceSchema || e.GeneratorVersion != EvidenceGenerator || e.EvidenceMode != PinnedEvidenceMode || e.Inventory.Validate() != nil || e.Entries == nil || len(e.Entries) != len(e.Inventory.Projects) {
+	if e.SchemaVersion != EvidenceSchema || e.GeneratorVersion != EvidenceGenerator || e.EvidenceMode != PinnedEvidenceMode || e.Inventory.Validate() != nil || !CredentialSafeInventory(e.Inventory) || e.Entries == nil || len(e.Entries) != len(e.Inventory.Projects) {
 		return ErrEvidence
 	}
 	count := 0

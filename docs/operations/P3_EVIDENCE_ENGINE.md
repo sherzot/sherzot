@@ -112,4 +112,59 @@ All mandatory for P3 deterministic scope; no waiver implicit.
 | P3-AC41 | All 7 existing metrics regression tests PASS; no workflow edits or metric asset changes. |
 | P3-AC42 | Explicit F01/F02/F04 publication gates kept deferred to P4; no publish API/workflow/permissions changes; F03 deterministic subset complete, live-model gate deferred. |
 | P3-AC43 | F05 stable repo ID and category rename/reorder/ordering tests; F06 full test counts, command logs, coverage, exact diff blob/mode evidence. |
-| P3-AC44 | Before commit all local gates PASS; single commit from approved baseline; review PR only after local gates PASS, exact remote HEAD/tree and CI state reported. No zero CI exception preapproved; merge separately authorized only after exact-HEAD governance. |
+| P3-AC44 | Before commit all local gates PASS; initial commit from approved baseline plus one separately approved corrective descendant; review PR only after local gates PASS, exact remote HEAD/tree and CI state reported. No zero CI exception preapproved; merge separately authorized only after exact-HEAD governance. |
+
+## PR #12 corrective security policy
+
+P3-R01–R04: conservative heading extraction excludes fenced code (including
+longer opening fences and invalid/mismatched closers), comments, HTML blocks,
+indented/quoted and ambiguous containers. Ambiguity stops extraction rather
+than inventing a claim. Source and fact identity must resolve exactly once;
+even an unselected invalid fact invalidates the set before provider invocation.
+
+Credential-shaped data is fail-closed: GitHub token prefixes, API-key-like
+prefixes, AWS key IDs, private-key PEM delimiters, bearer/JWT shapes and explicit
+credential assignments are detected using bounded deterministic patterns.
+Ordinary technical prose is not itself a credential. This is a heuristic,
+not universal secret detection. Detected values in public metadata, concepts,
+verified source blobs or release tags, prior v2 envelopes or protected README
+bytes abort the candidate with sanitized diagnostics, never redaction or stale
+fallback. P1 standalone discovery and safe schema-v1 semantics are unchanged.
+
+Strict P3 pagination validates every advertised relation and last-page continuity;
+a contradiction invalidates the entire inventory. First and final discovery
+reset page state independently. Existing request/time limits remain unchanged.
+
+Cache keys include root-allowlist-v2, rank-v2 and credential-fail-closed-v1.
+Old v2 prior input is intentionally invalid; run fresh enrich without --prior.
+Schema 2 and generator/CLI 0.3.0 remain unchanged. Only snapshot and manifest
+golden bytes are regenerated in isolation, never README or SVG golden bytes.
+
+The separately approved corrective batch retains all P3-AC01–AC44 and F01–F06.
+CAC01–17 are pre-push gates; CAC18 verifies the exact corrective descendant and
+two-commit PR history. CAC19 formal re-review and CAC20 exact-HEAD CI are
+independent subsequent gates, with no zero-CI waiver. CI remediation and live
+AI/publication remain separately authorized work.
+
+| ID | Corrective acceptance condition |
+|---|---|
+| P3-CAC01 | Remote HEAD/base/main exact and local tree matches reviewed HEAD; mismatch STOP before edits and before push. Review ID preserved, PR open. |
+| P3-CAC02 | Corrective diff exactly 22 approved modifications, 93 unchanged, 0 A/D/R/mode changes; original 40 path PR scope 38 A/2 M, P0–P2 and README/9 SVG preserved. |
+| P3-CAC03 | R01: all short/mismatched/nested/invalid-close fence cases emit zero code-only facts, positive real headings before/after pass; CRLF/tilde/backtick fixtures. |
+| P3-CAC04 | R01: comments/HTML/unclosed/indented/quoted/ambiguous blocks emit no hidden facts; planned context maintained; original heading limits. |
+| P3-CAC05 | R02: all defined credential pattern variants rejected, safe ordinary metadata and multilingual prose remain valid; synthetic only. |
+| P3-CAC06 | R02: any detected credential-shaped owned public metadata/category or concept aborts candidate; no network requests using unsafe path/tag, no stale fallback. |
+| P3-CAC07 | R02: verified bounded blobs with credential-shaped fixture, including code/comments, and unsafe release tags produce fatal collection failure; ordinary optional source failure still falls back after public recheck. |
+| P3-CAC08 | R02: invalid v2 embedded metadata, source tag or fact/summary rejected even with recomputed hash/key; JSON escaped sentinel decoded and rejected. |
+| P3-CAC09 | R02: CLI live/mock failure stdout=0, generic stderr, exit 1; unsafe prior/v2 exit 2; unsafe base README preview exit 1; no newly staged output or existing path overwrite. |
+| P3-CAC10 | R03: duplicates and invalid/unselected source/fact entries rejected; exact-one valid reference, identity/revision/tree/selector/digest/mode bounds verified. |
+| P3-CAC11 | R03: invalid request never invokes provider, no valid fallback from invalid sets; valid input + bad selection/error/timeout uses same deterministic fallback; mutation fixture cannot alter authoritative facts. |
+| P3-CAC12 | R04: contradictory last/next header, malformed links, duplicate relations, mid-chain disappearance, short/empty nonterminal reject, no partial list/candidate. |
+| P3-CAC13 | R04: valid multi-page and legitimate terminal page, first/final independent state, no P1 standalone semantics changed; 55 requests, original time/rate/response limits. |
+| P3-CAC14 | Versioned cache key changes for all old v2 entries; old prior rejected and new fresh valid prior re-fetch identical; v1 safe metadata and all P2 goldens unchanged. |
+| P3-CAC15 | Strict v2 canonical format no added fields; P3 snapshot+manifest only new bytes in goldens, renderer golden README/SVG identical; exact staging and tamper checks pass. |
+| P3-CAC16 | gofmt, git diff --check, go test ./... -count=1, -race, vet, build, aggregate >=90%, existing metrics 7/7, all original + new adversarial tests PASS offline; full command logs, counts, package coverage. |
+| P3-CAC17 | No external provider calls, network credentials, settings, workflow edits, new dependencies, uncontrolled files, deletion, force push or publish. P3-B01 still closed. |
+| P3-CAC18 | Single corrective commit, parent exact previous HEAD; only approved file changes; existing PR #12 updated without main mutation; verify exact new remote HEAD/tree and 2-commit lineage. |
+| P3-CAC19 | Formal corrective read-only re-review at exact new HEAD (separate approval), R01–R04 closed only with adversarial evidence; F03 deterministic subset complete, deferred gates recorded. |
+| P3-CAC20 | Exact-HEAD CI SUCCESS required before merge; zero-check exception not approved. G01 managed through separate scope, not included in corrective code commit. |

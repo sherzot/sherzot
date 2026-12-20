@@ -27,16 +27,75 @@ type budgetTransport struct {
 	remaining int
 	reserve   int
 	ids       map[int64]bool
+	next      int
+	last      int
 }
 
 func (b *budgetTransport) capacity() int { return min(requestBudget-b.attempts, b.remaining) }
+
+// listPage validates every advertised relation before P1 sees the page.
+func (b *budgetTransport) listPage(u *url.URL, h http.Header, rows int) error {
+	current, _ := strconv.Atoi(u.Query().Get("page"))
+	if current != b.next || current > b.client.profile.MaxPages || current > 1 && rows == 0 {
+		return ErrPagination
+	}
+	links := map[string]int{}
+	header := strings.Join(h.Values("Link"), ",")
+	if strings.TrimSpace(header) != "" {
+		for _, part := range strings.Split(header, ",") {
+			part = strings.TrimSpace(part)
+			i := strings.Index(part, ">")
+			if !strings.HasPrefix(part, "<") || i < 2 {
+				return ErrPagination
+			}
+			params := strings.TrimSpace(part[i+1:])
+			if !strings.HasPrefix(params, ";") {
+				return ErrPagination
+			}
+			rel := strings.TrimSpace(strings.TrimPrefix(params, ";"))
+			if rel != `rel="next"` && rel != `rel="prev"` && rel != `rel="first"` && rel != `rel="last"` {
+				return ErrPagination
+			}
+			if _, ok := links[rel]; ok {
+				return ErrPagination
+			}
+			target, err := url.Parse(part[1:i])
+			if err != nil || b.client.validatePage(target) != nil {
+				return ErrPagination
+			}
+			page, _ := strconv.Atoi(target.Query().Get("page"))
+			links[rel] = page
+		}
+	}
+	next := links[`rel="next"`]
+	if prev := links[`rel="prev"`]; prev != 0 && prev != current-1 {
+		return ErrPagination
+	}
+	if first := links[`rel="first"`]; first != 0 && first != 1 {
+		return ErrPagination
+	}
+	if last := links[`rel="last"`]; last != 0 {
+		if last < current || last > b.client.profile.MaxPages || b.last != 0 && last != b.last {
+			return ErrPagination
+		}
+		b.last = last
+	}
+	if next != 0 && (next != current+1 || next > b.client.profile.MaxPages || rows != b.client.profile.PageSize || b.last != 0 && next > b.last) {
+		return ErrPagination
+	}
+	if b.last != 0 && current > b.last || b.last > current && next == 0 {
+		return ErrPagination
+	}
+	b.next = next
+	return nil
+}
 func (b *budgetTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if req == nil || req.URL == nil {
 		return nil, ErrRequest
 	}
 	u := req.URL
 	list := b.client.validatePage(u) == nil
-	if req.Context().Err() != nil || req.Body != nil || req.Method != "GET" || u.Scheme != "https" || u.Host != host || u.User != nil || u.Opaque != "" || u.Fragment != "" || req.Host != "" && req.Host != host || req.Header.Get("Authorization") != "" || req.Header.Get("Cookie") != "" || !list && !evidenceURL(u, b.client.profile.Owner) {
+	if domain.CredentialShaped(u.Path) || req.Context().Err() != nil || req.Body != nil || req.Method != "GET" || u.Scheme != "https" || u.Host != host || u.User != nil || u.Opaque != "" || u.Fragment != "" || req.Host != "" && req.Host != host || req.Header.Get("Authorization") != "" || req.Header.Get("Cookie") != "" || !list && !evidenceURL(u, b.client.profile.Owner) {
 		return nil, ErrRequest
 	}
 	if b.capacity() <= 0 || !list && b.capacity() <= b.reserve {
@@ -66,11 +125,18 @@ func (b *budgetTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		if err != nil {
 			return nil, err
 		}
+		if err := b.listPage(u, resp.Header, len(rows)); err != nil {
+			return nil, err
+		}
 		for _, d := range rows {
 			if b.ids[d.ID] {
 				return nil, ErrResponse
 			}
 			b.ids[d.ID] = true
+		}
+		// P1 reads Header.Get; give it the exact validated combined header.
+		if links := resp.Header.Values("Link"); len(links) > 1 {
+			resp.Header.Set("Link", strings.Join(links, ","))
 		}
 		resp.Body = io.NopCloser(bytes.NewReader(raw))
 	}
@@ -151,14 +217,28 @@ func newEvidenceClient(c *Client, t http.RoundTripper) *EvidenceClient {
 }
 func (e *EvidenceClient) ListPublicRepositories(ctx context.Context) ([]domain.Repository, error) {
 	e.budget.ids = map[int64]bool{}
-	return e.client.ListPublicRepositories(ctx)
+	e.budget.next = 1
+	e.budget.last = 0
+	rs, err := e.client.ListPublicRepositories(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if e.budget.next != 0 {
+		return nil, ErrPagination
+	}
+	for _, r := range rs {
+		if !domain.CredentialSafeRepository(r) {
+			return nil, domain.ErrEvidence
+		}
+	}
+	return rs, nil
 }
 func (e *EvidenceClient) ReserveFinalDiscovery() { e.budget.reserve = 3 * e.budget.attempts }
 func (e *EvidenceClient) CanCollect() bool {
 	return e.budget.capacity()-e.budget.reserve >= perRepoBudget
 }
 func (e *EvidenceClient) getEvidence(ctx context.Context, name, suffix string, limit int, out any) (http.Header, error) {
-	if !segment(name) {
+	if !segment(name) || domain.CredentialShaped(name) || domain.CredentialShaped(suffix) {
 		return nil, ErrRequest
 	}
 	base := "/repos/" + e.client.profile.Owner + "/" + name

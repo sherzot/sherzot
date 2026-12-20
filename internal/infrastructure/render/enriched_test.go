@@ -122,3 +122,22 @@ func TestEnrichedGolden(t *testing.T) {
 		t.Fatal("cancel")
 	}
 }
+
+func TestCredentialRenderFailsClosed(t *testing.T) {
+	ctx := context.Background()
+	base, s := goldenEnriched(t)
+	bad := "ghs_" + strings.Repeat("X", 36)
+	r := Renderer{}
+	if a, err := r.RenderEnriched(ctx, append(append([]byte{}, base...), []byte(bad)...), s); err == nil || a != nil || strings.Contains(err.Error(), bad) {
+		t.Fatal("unsafe protected bytes")
+	}
+	s.Inventory.Concepts = append(s.Inventory.Concepts, domain.Concept{Key: "zz-test", Title: "Credential test", Description: bad, Kind: "owner_managed"})
+	inv, err := domain.NewSnapshot(s.Inventory.Projects, s.Inventory.Concepts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Inventory = inv
+	if a, err := r.RenderEnriched(ctx, base, s); err == nil || a != nil || strings.Contains(err.Error(), bad) {
+		t.Fatal("unsafe inventory")
+	}
+}

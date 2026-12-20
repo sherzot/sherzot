@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -54,5 +55,43 @@ func TestEnrichedCLI(t *testing.T) {
 	}
 	if c := run(ctx, []string{"enrich", "--bad"}, io.Discard, io.Discard, func(string) string { t.Fatal("credential read"); return "" }, nil); c != 2 {
 		t.Fatal("dispatch")
+	}
+}
+
+func TestCredentialPreviewCLI(t *testing.T) {
+	ctx := context.Background()
+	bad := "ghs_" + strings.Repeat("X", 36)
+	base := absolute(t, "../../testdata/evidence/README.source.md")
+	input := absolute(t, "../../testdata/evidence/golden/data/profile-sync/snapshot.json")
+	root := t.TempDir()
+	unsafeBase := filepath.Join(root, "README.md")
+	unsafeInput := filepath.Join(root, "snapshot.json")
+	b, err := os.ReadFile(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if os.WriteFile(unsafeBase, append(b, []byte(bad)...), 0600) != nil {
+		t.Fatal("fixture")
+	}
+	b, err = os.ReadFile(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = bytes.Replace(b, []byte("repository_metadata"), []byte(bad), 1)
+	if os.WriteFile(unsafeInput, b, 0600) != nil {
+		t.Fatal("fixture")
+	}
+	for _, tc := range []struct {
+		in, base string
+		code     int
+	}{{input, unsafeBase, 1}, {unsafeInput, base, 2}} {
+		out := filepath.Join(root, "stage")
+		var o, e bytes.Buffer
+		if enrichedPreview(ctx, "generate-evidence", []string{"--enrichment", tc.in, "--readme", tc.base, "--out", out}, &o, &e) != tc.code || o.Len() != 0 || bytes.Contains(e.Bytes(), []byte(bad)) {
+			t.Fatal("unsafe preview")
+		}
+		if _, err := os.Stat(out); !os.IsNotExist(err) {
+			t.Fatal("unexpected stage")
+		}
 	}
 }

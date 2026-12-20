@@ -3,6 +3,7 @@ package evidencejson
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -36,5 +37,35 @@ func TestStrictCodec(t *testing.T) {
 	}
 	if _, err = j.Load(canceled, b); err == nil {
 		t.Fatal("cancel")
+	}
+}
+
+func TestResealedCredentialSnapshot(t *testing.T) {
+	ctx := context.Background()
+	bad := "ghs_" + strings.Repeat("X", 36)
+	r := domain.Repository{ID: 1, OwnerID: domain.OwnerID, Owner: domain.Owner, Name: "test", FullName: domain.Owner + "/test", URL: "https://github.com/" + domain.Owner + "/test", DefaultBranch: "main", Visibility: "public", Description: bad}
+	p, err := domain.ProjectFromRepository(r, domain.Standard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv, err := domain.NewSnapshot([]domain.Project{p}, []domain.Concept{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := domain.MetadataEntry(inv.Projects[0], "budget")
+	s := domain.EnrichedSnapshot{SchemaVersion: domain.EvidenceSchema, GeneratorVersion: domain.EvidenceGenerator, EvidenceMode: domain.PinnedEvidenceMode, Inventory: inv, Entries: []domain.EnrichedEntry{entry}}
+	j := JSON{}
+	if b, err := j.Encode(ctx, s); err == nil || b != nil || strings.Contains(err.Error(), bad) {
+		t.Fatal("unsafe encode")
+	}
+	raw, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw = append(raw, '\n')
+	for _, b := range [][]byte{raw, bytes.ReplaceAll(raw, []byte("ghs_"), []byte("\\u0067hs_"))} {
+		if _, err := j.Load(ctx, b); err == nil || strings.Contains(err.Error(), bad) {
+			t.Fatal("unsafe load")
+		}
 	}
 }

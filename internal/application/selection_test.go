@@ -60,3 +60,50 @@ func TestSelectionFixtures(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+type countingProvider struct {
+	calls  int
+	mutate bool
+	id     string
+}
+
+func (p *countingProvider) Select(_ context.Context, r SelectionRequest) (Selection, error) {
+	p.calls++
+	if p.mutate {
+		r.Facts[0].Value = "Altered"
+	}
+	return Selection{1, []string{p.id}}, nil
+}
+func TestSelectionRejectsAmbiguityAndMutation(t *testing.T) {
+	rev := strings.Repeat("a", 40)
+	s := domain.PinnedSource{OwnerID: domain.OwnerID, RepositoryID: 1, Revision: rev, TreeSHA: strings.Repeat("b", 40), Path: "README.md", Mode: "100644", BlobSHA: strings.Repeat("c", 40), Size: 100, ContentSHA256: domain.Digest([]byte("sample"))}
+	f := domain.NewFact(domain.DocumentedFact, s, "heading", 1, "Overview")
+	selected := Selection{1, []string{f.ID}}
+	p := &countingProvider{id: f.ID, mutate: true}
+	for _, tc := range []struct {
+		req SelectionRequest
+		ss  []domain.PinnedSource
+	}{
+		{SelectionRequest{1, rev, []domain.Fact{f, f}}, []domain.PinnedSource{s}},
+		{SelectionRequest{1, rev, []domain.Fact{f}}, []domain.PinnedSource{s, s}},
+		{SelectionRequest{1, rev, []domain.Fact{f, {}}}, []domain.PinnedSource{s}},
+		{SelectionRequest{2, rev, []domain.Fact{f}}, []domain.PinnedSource{s}},
+		{SelectionRequest{1, strings.Repeat("d", 40), []domain.Fact{f}}, []domain.PinnedSource{s}},
+		{SelectionRequest{0, rev, []domain.Fact{f}}, []domain.PinnedSource{s}},
+	} {
+		if got := FixtureSelection(context.Background(), p, tc.req, tc.ss); len(got) != 0 || p.calls != 0 {
+			t.Fatal("invalid request reached provider")
+		}
+	}
+	if _, err := ValidateSelection(selected, []domain.Fact{f, f}, []domain.PinnedSource{s}); err == nil {
+		t.Fatal("duplicate fact")
+	}
+	if _, err := ValidateSelection(selected, []domain.Fact{f}, []domain.PinnedSource{s, s}); err == nil {
+		t.Fatal("duplicate source")
+	}
+	req := SelectionRequest{1, rev, []domain.Fact{f}}
+	got := FixtureSelection(context.Background(), p, req, []domain.PinnedSource{s})
+	if p.calls != 1 || req.Facts[0] != f || !reflect.DeepEqual(got, []string{f.ID}) {
+		t.Fatal("mutation reached authority")
+	}
+}

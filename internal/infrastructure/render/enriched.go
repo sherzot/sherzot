@@ -27,6 +27,9 @@ func (Renderer) RenderEnriched(ctx context.Context, base []byte, s domain.Enrich
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if domain.CredentialShaped(string(base)) {
+		return nil, domain.ErrEvidence
+	}
 	if err := s.Validate(); err != nil {
 		return nil, err
 	}
@@ -80,6 +83,9 @@ func (Renderer) RenderEnriched(ctx context.Context, base []byte, s domain.Enrich
 	}
 	if t.ExecuteTemplate(&graphic, "enriched-featured.svg.tmpl", svg) != nil {
 		return nil, application.ErrArtifact
+	}
+	if domain.CredentialShaped(string(r)) || domain.CredentialShaped(graphic.String()) {
+		return nil, domain.ErrEvidence
 	}
 	if err := ValidateSVG(graphic.Bytes()); err != nil {
 		return nil, err

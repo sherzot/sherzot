@@ -14,18 +14,21 @@ import (
 )
 
 type evidenceStub struct {
-	rows, last        []domain.Repository
-	calls, collects   int
-	reserve, allow    bool
-	err, errorCollect error
-	change            bool
-	result            EvidenceResult
+	rows, last                  []domain.Repository
+	calls, collects             int
+	reserve, allow              bool
+	err, errorCollect, finalErr error
+	change                      bool
+	result                      EvidenceResult
 }
 
 func (s *evidenceStub) ListPublicRepositories(context.Context) ([]domain.Repository, error) {
 	s.calls++
 	if s.err != nil {
 		return nil, s.err
+	}
+	if s.calls > 1 && s.finalErr != nil {
+		return nil, s.finalErr
 	}
 	if s.calls > 1 && s.change {
 		return s.last, nil
@@ -130,5 +133,46 @@ func TestEnrichOrderingBoundsAndFinalFailure(t *testing.T) {
 	stub = &evidenceStub{rows: rows, last: rows[:24], change: true, allow: false}
 	if _, err = fixtureEnrich(stub).Run(ctx, nil); err == nil {
 		t.Fatal("final incomplete")
+	}
+}
+
+func TestEnrichCredentialAndFinalFailure(t *testing.T) {
+	ctx := context.Background()
+	bad := "ghr_" + strings.Repeat("X", 36)
+	r := fixtureRepo(1, "sample")
+	for _, mut := range []func(*domain.Repository){func(v *domain.Repository) { v.Description = bad }, func(v *domain.Repository) { v.DefaultBranch = bad }, func(v *domain.Repository) { v.Language = bad }, func(v *domain.Repository) { v.Topics = []string{bad} }, func(v *domain.Repository) {
+		v.Name = bad
+		v.FullName = domain.Owner + "/" + bad
+		v.URL = "https://github.com/" + v.FullName
+	}} {
+		unsafe := r
+		mut(&unsafe)
+		for _, archived := range []bool{false, true} {
+			unsafe.Archived = archived
+			stub := &evidenceStub{rows: []domain.Repository{unsafe}, allow: true}
+			if got, err := fixtureEnrich(stub).Run(ctx, nil); err == nil || got.Entries != nil || stub.collects != 0 {
+				t.Fatal("unsafe inventory")
+			}
+		}
+	}
+	stub := &evidenceStub{rows: []domain.Repository{r}, allow: true}
+	engine := fixtureEnrich(stub)
+	engine.Concepts = []domain.Concept{{Key: "test", Title: "Test", Description: bad, Kind: "owner_managed"}}
+	if _, err := engine.Run(ctx, nil); err == nil || stub.collects != 0 {
+		t.Fatal("unsafe concept")
+	}
+	unsafe := r
+	unsafe.Description = bad
+	stub = &evidenceStub{rows: []domain.Repository{r}, last: []domain.Repository{unsafe}, change: true}
+	if got, err := fixtureEnrich(stub).Run(ctx, nil); err == nil || got.Entries != nil {
+		t.Fatal("unsafe final")
+	}
+	stub = &evidenceStub{rows: []domain.Repository{r}, finalErr: errors.New("invalid pagination")}
+	if got, err := fixtureEnrich(stub).Run(ctx, nil); err == nil || got.Entries != nil {
+		t.Fatal("partial final inventory")
+	}
+	stub = &evidenceStub{rows: []domain.Repository{r}, allow: true, errorCollect: domain.ErrEvidence}
+	if got, err := fixtureEnrich(stub).Run(ctx, nil); err == nil || got.Entries != nil {
+		t.Fatal("fatal evidence fallback")
 	}
 }

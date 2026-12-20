@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/sherzot/sherzot/internal/application"
@@ -75,5 +76,38 @@ func TestEnrichCLI(t *testing.T) {
 	}
 	if _, err := newEvidence(config.Profile{}); err == nil {
 		t.Fatal("config")
+	}
+}
+
+type unsafeCLISource struct {
+	cliEvidenceSource
+	value string
+}
+
+func (s unsafeCLISource) ListPublicRepositories(context.Context) ([]domain.Repository, error) {
+	return []domain.Repository{{ID: 1, OwnerID: domain.OwnerID, Owner: domain.Owner, Name: "test", FullName: domain.Owner + "/test", URL: "https://github.com/" + domain.Owner + "/test", DefaultBranch: "main", Visibility: "public", Description: s.value}}, nil
+}
+func TestCredentialEnrichCLI(t *testing.T) {
+	ctx := context.Background()
+	bad := "ghs_" + strings.Repeat("X", 36)
+	args := []string{"--config", absolute(t, "../../config/profile.json"), "--projects", absolute(t, "../../config/projects.json")}
+	factory := func(config.Profile) (application.SourceEvidence, error) { return unsafeCLISource{value: bad}, nil }
+	var o, e bytes.Buffer
+	if enrich(ctx, args, &o, &e, factory) != 1 || o.Len() != 0 || bytes.Contains(e.Bytes(), []byte(bad)) || e.Len() == 0 {
+		t.Fatal("unsafe output")
+	}
+	raw, err := os.ReadFile("../../testdata/evidence/golden/data/profile-sync/snapshot.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	prior := filepath.Join(t.TempDir(), "prior.json")
+	raw = bytes.Replace(raw, []byte("repository_metadata"), []byte(bad), 1)
+	if os.WriteFile(prior, raw, 0600) != nil {
+		t.Fatal("fixture")
+	}
+	o.Reset()
+	e.Reset()
+	if enrich(ctx, append(args, "--prior", prior), &o, &e, factory) != 2 || o.Len() != 0 || bytes.Contains(e.Bytes(), []byte(bad)) {
+		t.Fatal("unsafe prior")
 	}
 }
