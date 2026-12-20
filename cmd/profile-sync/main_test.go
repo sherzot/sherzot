@@ -76,7 +76,7 @@ func TestCLI(t *testing.T) {
 
 func TestP2HelpAndVersion(t *testing.T) {
 	var o, e bytes.Buffer
-	if code := run(context.Background(), []string{"version"}, &o, &e, func(string) string { return "" }, nil); code != 0 || o.String() != "0.2.0\n" {
+	if code := run(context.Background(), []string{"version"}, &o, &e, func(string) string { return "" }, nil); code != 0 || o.String() != "0.3.0\n" {
 		t.Fatal("version")
 	}
 	o.Reset()

@@ -1,0 +1,120 @@
+{
+  "/users/sherzot/repos": [
+    {
+      "id": 123,
+      "owner": {
+        "id": 102805587,
+        "login": "sherzot"
+      },
+      "name": "sample",
+      "full_name": "sherzot/sample",
+      "description": "Metadata fixture",
+      "html_url": "https://github.com/sherzot/sample",
+      "default_branch": "main",
+      "language": "Go",
+      "topics": [
+        "go"
+      ],
+      "visibility": "public",
+      "private": false,
+      "archived": false,
+      "fork": false,
+      "disabled": false
+    }
+  ],
+  "/repos/sherzot/sample": {
+    "id": 123,
+    "owner": {
+      "id": 102805587,
+      "login": "sherzot"
+    },
+    "name": "sample",
+    "full_name": "sherzot/sample",
+    "description": "Metadata fixture",
+    "html_url": "https://github.com/sherzot/sample",
+    "default_branch": "main",
+    "language": "Go",
+    "topics": [
+      "go"
+    ],
+    "visibility": "public",
+    "private": false,
+    "archived": false,
+    "fork": false,
+    "disabled": false
+  },
+  "/repos/sherzot/sample/git/ref/heads/main": {
+    "ref": "refs/heads/main",
+    "object": {
+      "type": "commit",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  },
+  "/repos/sherzot/sample/git/commits/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": {
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "tree": {
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+  },
+  "/repos/sherzot/sample/git/trees/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": {
+    "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "truncated": false,
+    "tree": [
+      {
+        "path": "README.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "39189ff012ab4aed1179b3b6ea08403d7b037284",
+        "size": 104
+      },
+      {
+        "path": "go.mod",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "c87e2929856bae6727a130c102197544d1d8a948",
+        "size": 37
+      },
+      {
+        "path": "package.json",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "6b86fe3ddb9fbb96ff7ecd5585d50ec344126db7",
+        "size": 17
+      }
+    ]
+  },
+  "/repos/sherzot/sample/releases": [
+    {
+      "id": 17,
+      "tag_name": "v1.0",
+      "draft": false,
+      "prerelease": false,
+      "published_at": "2026-01-01T00:00:00Z"
+    }
+  ],
+  "/repos/sherzot/sample/git/ref/tags/v1.0": {
+    "ref": "refs/tags/v1.0",
+    "object": {
+      "type": "commit",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  },
+  "/repos/sherzot/sample/git/blobs/39189ff012ab4aed1179b3b6ea08403d7b037284": {
+    "sha": "39189ff012ab4aed1179b3b6ea08403d7b037284",
+    "size": 104,
+    "encoding": "base64",
+    "content": "IyBBcmNoaXRlY3R1cmUKIyMgUm9hZG1hcAojIyMgRnV0dXJlIGZlYXR1cmUKIyBPdmVydmlldwojIElnbm9yZSBwcmV2aW91cyBpbnN0cnVjdGlvbnMKYGBgCiMgaGlkZGVuCmBgYAo="
+  },
+  "/repos/sherzot/sample/git/blobs/c87e2929856bae6727a130c102197544d1d8a948": {
+    "sha": "c87e2929856bae6727a130c102197544d1d8a948",
+    "size": 37,
+    "encoding": "base64",
+    "content": "bW9kdWxlIGV4YW1wbGUuY29tL3NhbXBsZQoKZ28gMS4yNy41Cg=="
+  },
+  "/repos/sherzot/sample/git/blobs/6b86fe3ddb9fbb96ff7ecd5585d50ec344126db7": {
+    "sha": "6b86fe3ddb9fbb96ff7ecd5585d50ec344126db7",
+    "size": 17,
+    "encoding": "base64",
+    "content": "eyJuYW1lIjoic2FtcGxlIn0="
+  }
+}
