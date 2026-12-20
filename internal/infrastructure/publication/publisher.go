@@ -91,10 +91,11 @@ type repoIdentity struct {
 type rule struct {
 	Type       string `json:"type"`
 	Parameters struct {
-		Approvals    int  `json:"required_approving_review_count"`
-		DismissStale bool `json:"dismiss_stale_reviews_on_push"`
-		LastPush     bool `json:"require_last_push_approval"`
-		Strict       bool `json:"strict_required_status_checks_policy"`
+		Approvals    *int     `json:"required_approving_review_count"`
+		DismissStale bool     `json:"dismiss_stale_reviews_on_push"`
+		LastPush     *bool    `json:"require_last_push_approval"`
+		MergeMethods []string `json:"allowed_merge_methods"`
+		Strict       bool     `json:"strict_required_status_checks_policy"`
 		Checks       []struct {
 			Context       string `json:"context"`
 			IntegrationID int    `json:"integration_id"`
@@ -107,7 +108,11 @@ func requiredMainRules(rules []rule) bool {
 	for _, r := range rules {
 		switch r.Type {
 		case "pull_request":
-			pr = pr || (r.Parameters.Approvals >= 1 && r.Parameters.DismissStale && r.Parameters.LastPush)
+			// Solo-owner policy still requires a PR, squash-only merging and
+			// explicit settings. Omitted zero-valued JSON fields are not proof.
+			pr = pr || (r.Parameters.Approvals != nil && *r.Parameters.Approvals == 0 &&
+				r.Parameters.DismissStale && r.Parameters.LastPush != nil && !*r.Parameters.LastPush &&
+				len(r.Parameters.MergeMethods) == 1 && r.Parameters.MergeMethods[0] == "squash")
 		case "required_status_checks":
 			for _, c := range r.Parameters.Checks {
 				if c.Context == "validate" && c.IntegrationID == 15368 && r.Parameters.Strict {

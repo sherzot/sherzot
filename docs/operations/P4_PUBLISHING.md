@@ -8,11 +8,16 @@ Owner must authenticate and record the following before merging/activating:
 
 1. Exact profile repository sherzot/sherzot (ID 1483667098), public. Verify
    current baseline, candidate branch, diff, all tests and exact-HEAD CI.
-2. Main: active PR rule, >=1 approval, dismiss stale approval, last-push
-   approval, strict required check named validate from GitHub Actions app
-   ID 15368, no deletion/non-fast-forward. Restrict updates to authorized
-   human owner (separate update-only rule so that PR/CI rules are never
-   bypassed). No App or workflow-token bypass of main review rules.
+2. Main: active PR rule with owner-approved solo-owner policy: zero
+   mandatory independent approvals, last-push approval disabled, stale
+   approvals dismissed, squash-only merge. Strict required check named
+   validate from GitHub Actions app ID 15368, no deletion/non-fast-forward.
+   Restrict updates to the authorized human owner (separate update-only
+   rule so PR/CI rules are never bypassed). No App or workflow-token bypass
+   of main review rules. The owner must personally review and authorize
+   each exact HEAD before squash merging; no self-approval or automatic
+   merge. This replaces enforced independent review with manual owner
+   review, not an independent security review.
 3. Separate rulesets protect all non-automation branches and tags against
    unauthorized create/update/delete/force. Scope patterns must cover slash
    branches as well as top-level refs; test representative and nested refs.

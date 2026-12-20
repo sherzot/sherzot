@@ -102,8 +102,11 @@ func pubFake(t *testing.T, mode string, fail int) (*Publisher, *pubFixture) {
 			switch {
 			case path == "/rules/branches/main":
 				var pr, ci rule
-				_ = json.Unmarshal([]byte(`{"type":"pull_request","parameters":{"required_approving_review_count":1,"dismiss_stale_reviews_on_push":true,"require_last_push_approval":true}}`), &pr)
+				_ = json.Unmarshal([]byte(`{"type":"pull_request","parameters":{"required_approving_review_count":0,"dismiss_stale_reviews_on_push":true,"require_last_push_approval":false,"allowed_merge_methods":["squash"]}}`), &pr)
 				_ = json.Unmarshal([]byte(`{"type":"required_status_checks","parameters":{"strict_required_status_checks_policy":true,"required_status_checks":[{"context":"validate","integration_id":15368}]}}`), &ci)
+				if mode == "bad_solo_owner_rule" {
+					pr.Parameters.LastPush = nil
+				}
 				if mode != "bad_main_rule" {
 					types = append(types, pr, ci, rule{Type: "update"})
 				}
@@ -223,11 +226,14 @@ func TestPublisher(t *testing.T) {
 			}
 		})
 	}
-	for _, mode := range []string{"bad_install", "bad_main_rule", "bad_ref_rule", "drift", "truncated", "bad_mode", "stale", "bad_bot_rule", "bad_bot_del", "bad_blob", "bad_tree", "bad_commit", "bad_branch", "bad_pr", "duplicate"} {
+	for _, mode := range []string{"bad_install", "bad_main_rule", "bad_solo_owner_rule", "bad_ref_rule", "drift", "truncated", "bad_mode", "stale", "bad_bot_rule", "bad_bot_del", "bad_blob", "bad_tree", "bad_commit", "bad_branch", "bad_pr", "duplicate"} {
 		t.Run(mode, func(t *testing.T) {
 			p, f := pubFake(t, mode, 0)
 			if _, err := p.Publish(ctx, pb, pt, f.c); !errors.Is(err, ErrPublish) {
 				t.Fatal("expected blocked", err)
+			}
+			if mode == "bad_solo_owner_rule" && f.writes != 0 {
+				t.Fatal("invalid governance allowed a write")
 			}
 		})
 	}
@@ -258,6 +264,54 @@ func TestPublisher(t *testing.T) {
 		}
 	})
 }
+func TestRequiredMainRulesSoloOwner(t *testing.T) {
+	const solo = `{"type":"pull_request","parameters":{"required_approving_review_count":0,"dismiss_stale_reviews_on_push":true,"require_last_push_approval":false,"allowed_merge_methods":["squash"]}}`
+	const ci = `{"type":"required_status_checks","parameters":{"strict_required_status_checks_policy":true,"required_status_checks":[{"context":"validate","integration_id":15368}]}}`
+	for _, tc := range []struct {
+		name string
+		pr   string
+		ci   string
+		omit string
+		want bool
+	}{
+		{"solo", solo, ci, "", true},
+		{"old_review_count", strings.Replace(solo, "count\":0", "count\":1", 1), ci, "", false},
+		{"missing_review_count", strings.Replace(solo, `"required_approving_review_count":0,`, "", 1), ci, "", false},
+		{"last_push_required", strings.Replace(solo, "approval\":false", "approval\":true", 1), ci, "", false},
+		{"missing_last_push", strings.Replace(solo, `"require_last_push_approval":false,`, "", 1), ci, "", false},
+		{"stale_dismissal_off", strings.Replace(solo, "push\":true", "push\":false", 1), ci, "", false},
+		{"missing_merge_methods", strings.Replace(solo, `,"allowed_merge_methods":["squash"]`, "", 1), ci, "", false},
+		{"non_squash", strings.Replace(solo, `["squash"]`, `["merge"]`, 1), ci, "", false},
+		{"multiple_methods", strings.Replace(solo, `["squash"]`, `["squash","rebase"]`, 1), ci, "", false},
+		{"missing_pr", solo, ci, "pull_request", false},
+		{"non_strict_ci", solo, strings.Replace(ci, "policy\":true", "policy\":false", 1), "", false},
+		{"wrong_ci_source", solo, strings.Replace(ci, "15368", "15369", 1), "", false},
+		{"missing_ci", solo, ci, "required_status_checks", false},
+		{"missing_update", solo, ci, "update", false},
+		{"missing_delete", solo, ci, "deletion", false},
+		{"missing_force", solo, ci, "non_fast_forward", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var pr, check rule
+			if err := json.Unmarshal([]byte(tc.pr), &pr); err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal([]byte(tc.ci), &check); err != nil {
+				t.Fatal(err)
+			}
+			var rules []rule
+			for _, r := range []rule{pr, check, {Type: "update"}, {Type: "deletion"}, {Type: "non_fast_forward"}} {
+				if r.Type != tc.omit {
+					rules = append(rules, r)
+				}
+			}
+			if got := requiredMainRules(rules); got != tc.want {
+				t.Fatalf("requiredMainRules = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestPublisherHTTPBoundary(t *testing.T) {
 	for _, s := range []string{"", "ghp_123456789012345", "ghs_short", "ghs_illegal\n123456789"} {
 		if _, err := NewPublisher(s); err == nil {
