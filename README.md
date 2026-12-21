@@ -40,19 +40,47 @@ My work combines **hands-on implementation and architecture thinking** — from 
 Selected engineering projects. Planned architecture is not presented as live production capability.
 
 <!-- PROFILE_SYNC:PROJECTS:START -->
-[![NEXORA — governed agent runtime foundations](assets/nexora-card.svg)](https://github.com/sherzot/nexora)
 
-[![AI Business Concierge — multi-tenant AI SaaS](assets/concierge-card.svg)](https://github.com/sherzot/ai-business-concierge)
+Pinned evidence preview — documentation, planned work, structural artifacts and releases are not proof of deployment.
 
+### Featured projects
+
+![Featured public repositories — pinned evidence preview](assets/profile-sync/featured.svg)
+
+- [sherzot&#47;ai&#45;business&#45;concierge](https://github.com/sherzot/ai-business-concierge) · TypeScript — Documentation&#58; Loyiha haqida&#59; Documentation&#58; 3 ta modul&#59; Documentation&#58; Hujjatlar
+- [sherzot&#47;nexora](https://github.com/sherzot/nexora) · Go — Artifact present&#58; Go module declaration&#59; Documentation&#58; NEXORA&#59; Documentation&#58; Why NEXORA
+
+### Standard projects
+
+- [sherzot&#47;ai&#45;konsyerj](https://github.com/sherzot/ai-konsyerj) · PHP — Artifact present&#58; Composer manifest&#59; Documentation&#58; About Laravel&#59; Documentation&#58; Learning Laravel
+- [sherzot&#47;CoffeeShop](https://github.com/sherzot/CoffeeShop) · HTML — GitHub description: CoffeeShop landing page with modern&#44; calm and clean look&#46;
+- [sherzot&#47;jobmatcher&#45;platform](https://github.com/sherzot/jobmatcher-platform) · TypeScript — Artifact present&#58; Package manifest&#59; Documentation&#58; JobMatch Platform&#59; Documentation&#58; Documentation
+- [sherzot&#47;MyFirstWork](https://github.com/sherzot/MyFirstWork) · CSS — No repository description.
+- [sherzot&#47;netflix](https://github.com/sherzot/netflix) · TypeScript — No repository description.
+- [sherzot&#47;Notion](https://github.com/sherzot/Notion) · PHP — GitHub description: 個人ノート
+- [sherzot&#47;Portfolio](https://github.com/sherzot/Portfolio) · TypeScript — GitHub description: Full Stack Engineer
+- [sherzot&#47;QR&#45;Code](https://github.com/sherzot/QR-Code) · CSS — GitHub description: QR Code 作る
+- [sherzot&#47;registon](https://github.com/sherzot/registon) · JavaScript — GitHub description: Registan Travel
+- [sherzot&#47;TrustFlowCRM](https://github.com/sherzot/TrustFlowCRM) · PHP — GitHub description: 営業、配送、財務チーム向けの、最新のマルチテナント型RBAC駆動型CRM。Laravel 11 &#43; Filament 3&#46;2をベースに、TrustFlow Indigoデザイン言語で構築されています。
+
+### Archived projects
+
+- No public repositories in this category.
+
+### Forked projects
+
+- No public repositories in this category.
+
+### Infrastructure projects
+
+- [sherzot&#47;sherzot](https://github.com/sherzot/sherzot) · Go — GitHub description: Enterprise Software Engineering &#38; AI Systems Architecture &#124; Professional Portfolio
+
+### Owner-managed work & concepts
 ![Engineering Framework — AI coding quality standards](assets/framework-card.svg)
 
-### More projects
-
-![Other projects: JobMatcher Platform, TrustFlow CRM, Notion Mini, and Sophia](assets/more-projects.svg)
-
-[**JobMatcher Platform**](https://github.com/sherzot/jobmatcher-platform) · [**TrustFlow CRM**](https://github.com/sherzot/TrustFlowCRM) · [**Notion Mini**](https://github.com/sherzot/Notion)
-
+- **Engineering Framework** — Standards&#44; reviews and accountable AI coding
 <sub>Sophia is a knowledge retrieval architecture concept, not a deployed product.</sub>
+
 
 <!-- PROFILE_SYNC:PROJECTS:END -->
 
