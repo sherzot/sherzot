@@ -16,6 +16,9 @@ import (
 	"github.com/sherzot/sherzot/internal/domain"
 )
 
+// Stable identity of the repository issuing the workflow token.
+const publicationProfileRepoID = 1483667098
+
 const requestBudget = 55
 const perRepoBudget = 13
 const evidenceResponse = 256 * 1024
@@ -35,6 +38,12 @@ type budgetTransport struct {
 	ids       map[int64]bool
 	next      int
 	last      int
+	// The optional read credential is injected only after validating a
+	// request against the fixed API and freshly verified public inventory.
+	readToken   string
+	publicRepos map[string]int64
+	verified    map[string]bool
+	strict      bool
 }
 
 func (b *budgetTransport) capacity() int { return min(requestBudget-b.attempts, b.remaining) }
@@ -101,14 +110,46 @@ func (b *budgetTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	u := req.URL
 	list := b.client.validatePage(u) == nil
-	if domain.CredentialShaped(u.Path) || req.Context().Err() != nil || req.Body != nil || req.Method != "GET" || u.Scheme != "https" || u.Host != host || u.User != nil || u.Opaque != "" || u.Fragment != "" || req.Host != "" && req.Host != host || req.Header.Get("Authorization") != "" || req.Header.Get("Cookie") != "" || !list && !evidenceURL(u, b.client.profile.Owner) {
+	for key := range req.Header {
+		if strings.EqualFold(key, "Authorization") || strings.EqualFold(key, "Cookie") || strings.EqualFold(key, "Proxy-Authorization") {
+			return nil, ErrRequest
+		}
+	}
+	if domain.CredentialShaped(u.Path) || req.Context().Err() != nil || req.Body != nil || req.Method != "GET" || u.Scheme != "https" || u.Host != host || u.User != nil || u.Opaque != "" || u.Fragment != "" || req.Host != "" && req.Host != host || !list && !evidenceURL(u, b.client.profile.Owner) {
 		return nil, ErrRequest
 	}
-	if b.capacity() <= 0 || !list && b.capacity() <= b.reserve {
+	if b.readToken != "" && !list {
+		parts := strings.Split(strings.TrimPrefix(u.Path, "/"), "/")
+		name := parts[2] // evidenceURL was validated above.
+		// The Actions token can have private read access to its issuing repo.
+		// Never fetch its repository content, even if config is misconfigured.
+		if strings.EqualFold(name, b.client.profile.Owner) || b.publicRepos[name] == publicationProfileRepoID || b.publicRepos[name] <= 0 ||
+			(len(parts) > 3 && !b.verified[name]) {
+			return nil, ErrVisibility
+		}
+	}
+	reserve := 0
+	if !list {
+		reserve = b.reserve
+	}
+	if requestBudget-b.attempts <= reserve {
+		return nil, ErrLimit
+	}
+	if b.remaining <= reserve {
+		if b.strict {
+			return nil, ErrRateLimit
+		}
 		return nil, ErrLimit
 	}
 	b.attempts++
 	b.remaining--
+	if b.readToken != "" {
+		req = req.Clone(req.Context())
+		if req.Header == nil {
+			req.Header = make(http.Header)
+		}
+		req.Header.Set("Authorization", "Bearer "+b.readToken)
+	}
 	resp, err := b.base.RoundTrip(req)
 	if err != nil {
 		return nil, ErrRequest
@@ -135,6 +176,13 @@ func (b *budgetTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 			return nil, err
 		}
 		for _, d := range rows {
+			if b.readToken != "" {
+				// This endpoint promises public repositories. An authenticated
+				// response containing any private/uncertain row is unexpected.
+				if public, err := d.public(); err != nil || !public {
+					return nil, ErrVisibility
+				}
+			}
 			if b.ids[d.ID] {
 				return nil, ErrResponse
 			}
@@ -218,6 +266,27 @@ func NewPublicationEvidenceClient(p config.Profile) (*EvidenceClient, error) {
 	return newEvidence(p, true)
 }
 
+// NewPublicationReadEvidenceClient accepts only an explicit Actions
+// installation credential from the trusted workflow. Permissions are set by
+// workflow YAML; this transport itself never supports write operations.
+func NewPublicationReadEvidenceClient(p config.Profile, token string) (*EvidenceClient, error) {
+	if len(token) < 24 || len(token) > 4096 || !strings.HasPrefix(token, "ghs_") {
+		return nil, ErrConfiguration
+	}
+	for _, ch := range token {
+		if !(ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z' ||
+			ch >= '0' && ch <= '9' || strings.ContainsRune("_.-", ch)) {
+			return nil, ErrConfiguration
+		}
+	}
+	e, err := NewPublicationEvidenceClient(p)
+	if err != nil {
+		return nil, err
+	}
+	e.budget.readToken = token
+	return e, nil
+}
+
 func newEvidence(p config.Profile, publication bool) (*EvidenceClient, error) {
 	c, err := New(p, "")
 	if err != nil {
@@ -236,6 +305,7 @@ func newEvidence(p config.Profile, publication bool) (*EvidenceClient, error) {
 // page cannot consume extra retry slots and alter later evidence selection.
 func (e *EvidenceClient) enablePublication() {
 	e.publication = true
+	e.budget.strict = true
 	e.client.profile.MaxAttempts = 1
 }
 func newEvidenceClient(c *Client, t http.RoundTripper) *EvidenceClient {
@@ -245,6 +315,8 @@ func newEvidenceClient(c *Client, t http.RoundTripper) *EvidenceClient {
 }
 func (e *EvidenceClient) ListPublicRepositories(ctx context.Context) ([]domain.Repository, error) {
 	e.budget.ids = map[int64]bool{}
+	e.budget.publicRepos = nil
+	e.budget.verified = nil
 	e.budget.next = 1
 	e.budget.last = 0
 	rs, err := e.client.ListPublicRepositories(ctx)
@@ -254,10 +326,24 @@ func (e *EvidenceClient) ListPublicRepositories(ctx context.Context) ([]domain.R
 	if e.budget.next != 0 {
 		return nil, ErrPagination
 	}
+	publicRepos := map[string]int64{}
+	publicNames := map[string]bool{}
 	for _, r := range rs {
 		if !domain.CredentialSafeRepository(r) {
 			return nil, domain.ErrEvidence
 		}
+		if e.budget.readToken != "" {
+			name := strings.ToLower(r.Name)
+			if publicNames[name] {
+				return nil, ErrVisibility
+			}
+			publicNames[name] = true
+			publicRepos[r.Name] = r.ID
+		}
+	}
+	if e.budget.readToken != "" {
+		e.budget.publicRepos = publicRepos
+		e.budget.verified = map[string]bool{}
 	}
 	return rs, nil
 }
@@ -288,8 +374,12 @@ func (e *EvidenceClient) getEvidence(ctx context.Context, name, suffix string, l
 	req.Header.Set("User-Agent", "sherzot-profile-sync/3")
 	resp, err := e.client.http.Do(req)
 	if err != nil {
-		if e.publication && errors.Is(err, ErrLimit) {
-			return nil, ErrLimit
+		if e.publication {
+			for _, safe := range []error{ErrLimit, ErrRateLimit, ErrVisibility, ErrResponse, ErrPagination} {
+				if errors.Is(err, safe) {
+					return nil, safe
+				}
+			}
 		}
 		return nil, ErrRequest
 	}

@@ -157,8 +157,8 @@ func TestPublicationEnrichCLI(t *testing.T) {
 		err  error
 		code string
 	}{
-		{github.ErrLimit, "budget_or_rate_limit"},
-		{github.ErrRateLimit, "budget_or_rate_limit"},
+		{github.ErrLimit, "local_budget_exhausted"},
+		{github.ErrRateLimit, "remote_rate_limit"},
 		{github.ErrStatus, "upstream_unavailable"},
 		{github.ErrRequest, "upstream_unavailable"},
 		{github.ErrResponse, "integrity_or_visibility"},
@@ -174,5 +174,27 @@ func TestPublicationEnrichCLI(t *testing.T) {
 		if enrich(ctx, append(args, "--publication"), &o, &e, f) != 1 || o.Len() != 0 || !strings.Contains(e.String(), tc.code) {
 			t.Fatal("sanitized diagnostic", tc.code)
 		}
+	}
+}
+
+func TestPublicationReadTokenCLIPolicy(t *testing.T) {
+	p, _, err := config.Load("../../config/profile.json", "../../config/projects.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PROFILE_ENGINE_READ_TOKEN", "invalid")
+	if _, err := newEvidence(p, false); err != nil {
+		t.Fatal("ordinary P3 consumed publication token")
+	}
+	if _, err := newEvidence(p, true); err != github.ErrConfiguration {
+		t.Fatal("invalid supplied token must fail closed")
+	}
+	t.Setenv("PROFILE_ENGINE_READ_TOKEN", "")
+	if _, err := newEvidence(p, true); err != github.ErrConfiguration {
+		t.Fatal("explicit empty token must fail closed")
+	}
+	t.Setenv("PROFILE_ENGINE_READ_TOKEN", "ghs_"+strings.Repeat("X", 36))
+	if _, err := newEvidence(p, true); err != nil {
+		t.Fatal("read-only publication client", err)
 	}
 }

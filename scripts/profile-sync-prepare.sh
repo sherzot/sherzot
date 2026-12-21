@@ -20,7 +20,9 @@ check() {
   printf -v expected '%s\trefs/heads/main' "$EXPECTED_SHA"
   test "$line" = "$expected"
 }
-unset GITHUB_TOKEN GH_TOKEN PROFILE_ENGINE_APP_TOKEN
+read_token="${PROFILE_ENGINE_READ_TOKEN:?read-only Actions token required}"
+export -n read_token
+unset PROFILE_ENGINE_READ_TOKEN GITHUB_TOKEN GH_TOKEN PROFILE_ENGINE_APP_TOKEN
 export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ASKPASS=/bin/false
 check
 test "$(go env GOVERSION)" = go1.27.5
@@ -46,7 +48,8 @@ prior=()
 if test -e data/profile-sync/snapshot.json; then
   prior=(--prior data/profile-sync/snapshot.json)
 fi
-"$work/profile-sync" enrich --publication "${prior[@]}" > "$work/enrichment.json"
+PROFILE_ENGINE_READ_TOKEN="$read_token" "$work/profile-sync" enrich --publication "${prior[@]}" > "$work/enrichment.json"
+unset read_token
 "$work/profile-sync" generate-evidence --enrichment "$work/enrichment.json" --readme "$repo/README.md" --out "$work/stage" > "$work/generate.manifest"
 "$work/profile-sync" preflight --repo "$repo" --base "$EXPECTED_SHA" --tree "$tree" --enrichment "$work/enrichment.json" --stage "$work/stage" > "$work/report.json"
 test "$(wc -c < "$work/report.json")" -le 4096

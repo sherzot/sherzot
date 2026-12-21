@@ -2,6 +2,7 @@ package github
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -97,6 +98,14 @@ func (c *Client) get(ctx context.Context, u *url.URL) ([]byte, http.Header, erro
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil, nil, ctx.Err()
+			}
+			// Preserve only known strict evidence transport sentinels.
+			if b, ok := c.http.Transport.(*budgetTransport); ok && b.strict {
+				for _, safe := range []error{ErrLimit, ErrRateLimit, ErrVisibility, ErrResponse, ErrPagination} {
+					if errors.Is(err, safe) {
+						return nil, nil, safe
+					}
+				}
 			}
 			// Do not retain raw transport errors, URLs, bodies or credential material.
 			return nil, nil, ErrRequest

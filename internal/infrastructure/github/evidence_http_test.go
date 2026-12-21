@@ -311,3 +311,125 @@ func TestPublicationEvidenceClientPolicy(t *testing.T) {
 		t.Fatal("remote quota must still be enforced by transport")
 	}
 }
+
+func TestPublicationReadTokenPolicy(t *testing.T) {
+	token := "ghs_" + strings.Repeat("X", 36)
+	for _, bad := range []string{"", "short", "ghp_" + strings.Repeat("X", 36), token + "\n", token + " ", "ghs_" + strings.Repeat("X", 4096)} {
+		if _, err := NewPublicationReadEvidenceClient(profile(), bad); err != ErrConfiguration {
+			t.Fatal("invalid token accepted")
+		}
+	}
+	if _, err := NewPublicationReadEvidenceClient(config.Profile{}, token); err != ErrConfiguration {
+		t.Fatal("invalid config accepted")
+	}
+	c, err := NewPublicationReadEvidenceClient(profile(), token)
+	if err != nil || c.client.token != "" || !c.publication || c.budget.readToken != token {
+		t.Fatal("read token boundary", err)
+	}
+	transport := c.budget.base.(*http.Transport)
+	if transport.Proxy != nil || c.client.http.Jar != nil || !transport.DisableKeepAlives {
+		t.Fatal("unexpected transport configuration")
+	}
+	calls := 0
+	m := fixtures(t)
+	c.budget.base = transportFunc(func(req *http.Request) (*http.Response, error) {
+		calls++
+		if req.Header.Get("Authorization") != "Bearer "+token || req.URL.Host != host || req.Method != "GET" {
+			t.Fatal("unsafe authenticated dispatch")
+		}
+		return fixtureTransport(t, m)(req)
+	})
+	ctx := context.Background()
+	deny := func(method, address string, headers http.Header) {
+		t.Helper()
+		req, err := http.NewRequest(method, address, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if headers != nil {
+			req.Header = headers
+		}
+		before := calls
+		_, err = c.budget.RoundTrip(req)
+		if err == nil || calls != before || strings.Contains(err.Error(), token) {
+			t.Fatal("request reached authenticated transport")
+		}
+	}
+	deny("GET", "https://api.github.com/repos/sherzot/sample", nil)
+	deny("POST", "https://api.github.com/repos/sherzot/sample", nil)
+	deny("GET", "https://evil.example/repos/sherzot/sample", nil)
+	deny("GET", "http://api.github.com/repos/sherzot/sample", nil)
+	deny("GET", "https://api.github.com/user/repos", nil)
+	deny("GET", c.client.pageURL(1).String(), http.Header{"authorization": {"other"}})
+	deny("GET", c.client.pageURL(1).String(), http.Header{"Cookie": {""}})
+	deny("GET", c.client.pageURL(1).String(), http.Header{"Proxy-Authorization": {"other"}})
+	rs, err := c.ListPublicRepositories(ctx)
+	if err != nil || len(rs) != 1 {
+		t.Fatal("public inventory", err)
+	}
+	deny("GET", "https://api.github.com/repos/sherzot/unknown", nil)
+	deny("GET", "https://api.github.com/repos/sherzot/sample/git/ref/heads/main", nil)
+	c.budget.publicRepos["SHERZOT"] = 1483667098
+	c.budget.verified["SHERZOT"] = true
+	deny("GET", "https://api.github.com/repos/sherzot/SHERZOT/git/ref/heads/main", nil)
+	c.budget.publicRepos["renamed"] = publicationProfileRepoID
+	c.budget.verified["renamed"] = true
+	deny("GET", "https://api.github.com/repos/sherzot/renamed/git/ref/heads/main", nil)
+	// Verify that metadata must match before even a pinned ref is requested.
+	wrong := rs[0]
+	wrong.ID++
+	before := calls
+	if err := c.metadata(ctx, wrong); err != ErrVisibility || calls != before {
+		t.Fatal("wrong repo identity accepted")
+	}
+	if err := c.metadata(ctx, rs[0]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.pin(ctx, rs[0]); err != nil {
+		t.Fatal(err)
+	}
+	// New discovery invalidates old metadata authorization.
+	if _, err := c.ListPublicRepositories(ctx); err != nil {
+		t.Fatal(err)
+	}
+	deny("GET", "https://api.github.com/repos/sherzot/sample/git/ref/heads/main", nil)
+}
+
+func TestPublicationReadTokenPrivateVisibility(t *testing.T) {
+	token := "ghs_" + strings.Repeat("X", 36)
+	for _, tc := range []string{"private-inventory", "private-metadata", "private-final-inventory"} {
+		t.Run(tc, func(t *testing.T) {
+			m := fixtures(t)
+			private := strings.Replace(string(m["/repos/sherzot/sample"]), `"public"`, `"private"`, 1)
+			private = strings.Replace(private, `"private": false`, `"private": true`, 1)
+			private = strings.Replace(private, `"private":false`, `"private":true`, 1)
+			c, err := NewPublicationReadEvidenceClient(profile(), token)
+			if err != nil {
+				t.Fatal(err)
+			}
+			listCalls := 0
+			c.budget.base = transportFunc(func(req *http.Request) (*http.Response, error) {
+				switch req.URL.Path {
+				case "/users/sherzot/repos":
+					listCalls++
+					if tc == "private-inventory" || tc == "private-final-inventory" && listCalls == 2 {
+						return response(200, "["+private+"]", nil), nil
+					}
+				case "/repos/sherzot/sample":
+					if tc == "private-metadata" {
+						return response(200, private, nil), nil
+					}
+				default:
+					if tc != "private-final-inventory" {
+						t.Fatal("private repository content requested")
+					}
+				}
+				return fixtureTransport(t, m)(req)
+			})
+			s, err := publicationSnapshot(t, c)
+			if err != ErrVisibility || s.Entries != nil {
+				t.Fatal("private visibility did not fail closed", err)
+			}
+		})
+	}
+}
