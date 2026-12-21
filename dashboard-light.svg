@@ -30,27 +30,27 @@
 <text x="516" y="141" fill="#102335" font-size="17" font-weight="normal" text-anchor="start">PHP</text>
 <text x="950" y="141" fill="#0F766E" font-size="17" font-weight="normal" text-anchor="end">45.6%</text>
 <rect x="516" y="151" width="434" height="7" rx="3" fill="#DCEAE8"/>
-<rect x="516" y="151" width="197.766" height="7" rx="3" fill="#0F766E"/>
+<rect x="516" y="151" width="197.704" height="7" rx="3" fill="#0F766E"/>
 <text x="516" y="184" fill="#102335" font-size="17" font-weight="normal" text-anchor="start">TypeScript</text>
 <text x="950" y="184" fill="#0F766E" font-size="17" font-weight="normal" text-anchor="end">30.9%</text>
 <rect x="516" y="194" width="434" height="7" rx="3" fill="#DCEAE8"/>
-<rect x="516" y="194" width="134.121" height="7" rx="3" fill="#059669"/>
+<rect x="516" y="194" width="134.079" height="7" rx="3" fill="#059669"/>
 <text x="516" y="227" fill="#102335" font-size="17" font-weight="normal" text-anchor="start">Go</text>
 <text x="950" y="227" fill="#0F766E" font-size="17" font-weight="normal" text-anchor="end">10.8%</text>
 <rect x="516" y="237" width="434" height="7" rx="3" fill="#DCEAE8"/>
-<rect x="516" y="237" width="47.006" height="7" rx="3" fill="#10B981"/>
+<rect x="516" y="237" width="46.991" height="7" rx="3" fill="#10B981"/>
 <text x="516" y="270" fill="#102335" font-size="17" font-weight="normal" text-anchor="start">JavaScript</text>
 <text x="950" y="270" fill="#0F766E" font-size="17" font-weight="normal" text-anchor="end">4.5%</text>
 <rect x="516" y="280" width="434" height="7" rx="3" fill="#DCEAE8"/>
-<rect x="516" y="280" width="19.473" height="7" rx="3" fill="#34D399"/>
+<rect x="516" y="280" width="19.603" height="7" rx="3" fill="#34D399"/>
 <text x="516" y="313" fill="#102335" font-size="17" font-weight="normal" text-anchor="start">PLpgSQL</text>
 <text x="950" y="313" fill="#0F766E" font-size="17" font-weight="normal" text-anchor="end">3.1%</text>
 <rect x="516" y="323" width="434" height="7" rx="3" fill="#DCEAE8"/>
-<rect x="516" y="323" width="13.303" height="7" rx="3" fill="#5EEAD4"/>
+<rect x="516" y="323" width="13.299" height="7" rx="3" fill="#5EEAD4"/>
 <text x="516" y="356" fill="#102335" font-size="17" font-weight="normal" text-anchor="start">Other</text>
 <text x="950" y="356" fill="#0F766E" font-size="17" font-weight="normal" text-anchor="end">5.1%</text>
 <rect x="516" y="366" width="434" height="7" rx="3" fill="#DCEAE8"/>
-<rect x="516" y="366" width="22.331" height="7" rx="3" fill="#94A3B8"/>
+<rect x="516" y="366" width="22.324" height="7" rx="3" fill="#94A3B8"/>
 <text x="30" y="438" fill="#475569" font-size="11" font-weight="normal" text-anchor="start">PUBLIC REPOSITORIES  /  365 UTC DAYS</text>
 <text x="970" y="438" fill="#475569" font-size="11" font-weight="normal" text-anchor="end">FORKS + ARCHIVED EXCLUDED FROM LANGUAGES</text>
 </g></svg>
