@@ -79,7 +79,10 @@ func (e *EvidenceClient) pin(ctx context.Context, r domain.Repository) (string, 
 		return "", ErrResponse
 	}
 	o, err := e.ref(ctx, r.Name, "heads", r.DefaultBranch)
-	if err != nil || o.Type != "commit" {
+	if err != nil {
+		return "", err
+	}
+	if o.Type != "commit" {
 		return "", ErrResponse
 	}
 	return o.SHA, nil
@@ -93,14 +96,28 @@ func (e *EvidenceClient) Collect(ctx context.Context, r domain.Repository) (appl
 		result.Reason = "budget"
 		return result, nil
 	}
+	if e.publication && e.budget.capacity()-e.budget.reserve < perRepoBudget {
+		// Do not let shared runner/IP quota decide which projects get evidence.
+		return result, ErrLimit
+	}
 	if err := e.metadata(ctx, r); err != nil {
 		return result, err
 	}
 	pin, err := e.pin(ctx, r)
 	if err != nil {
 		// Metadata remains subject to the complete final anonymous inventory check.
+		// A valid but empty default ref is the only HTTP absence that can
+		// become fallback here; unsupported branch syntax is local policy.
+		if e.publication && branchOK(r.DefaultBranch) && err != errEvidenceAbsent {
+			return result, err
+		}
 		if err := e.metadata(ctx, r); err != nil {
 			return result, err
+		}
+		if e.publication && branchOK(r.DefaultBranch) {
+			if _, err := e.pin(ctx, r); err != errEvidenceAbsent {
+				return result, ErrResponse
+			}
 		}
 		result.Reason = "revision_unavailable"
 		return result, nil
@@ -108,7 +125,16 @@ func (e *EvidenceClient) Collect(ctx context.Context, r domain.Repository) (appl
 	result.Revision = pin
 	result.Reason = "no_safe_evidence"
 	var commit gitCommit
-	if _, err = e.getEvidence(ctx, r.Name, "/git/commits/"+pin, evidenceResponse, &commit); err == nil && commit.SHA == pin && domain.IsSHA(commit.Tree.SHA) {
+	_, err = e.getEvidence(ctx, r.Name, "/git/commits/"+pin, evidenceResponse, &commit)
+	if e.publication {
+		if err != nil && err != errEvidenceTooLarge {
+			return application.EvidenceResult{}, err
+		}
+		if err == nil && (commit.SHA != pin || !domain.IsSHA(commit.Tree.SHA)) {
+			return application.EvidenceResult{}, ErrResponse
+		}
+	}
+	if err == nil && commit.SHA == pin && domain.IsSHA(commit.Tree.SHA) {
 		var treeOK bool
 		result.Sources, result.Facts, treeOK, err = e.rootEvidence(ctx, r, pin, commit.Tree.SHA)
 		if err != nil {
@@ -138,12 +164,27 @@ func (e *EvidenceClient) Collect(ctx context.Context, r domain.Repository) (appl
 }
 func (e *EvidenceClient) rootEvidence(ctx context.Context, r domain.Repository, rev, tree string) ([]domain.PinnedSource, []domain.Fact, bool, error) {
 	var t treeDTO
-	if _, err := e.getEvidence(ctx, r.Name, "/git/trees/"+tree, treeResponse, &t); err != nil || t.SHA != tree || t.Truncated == nil || *t.Truncated || t.Tree == nil || len(t.Tree) > 2048 {
+	if _, err := e.getEvidence(ctx, r.Name, "/git/trees/"+tree, treeResponse, &t); err != nil {
+		if e.publication && err != errEvidenceTooLarge {
+			return nil, nil, false, err
+		}
+		return nil, nil, false, nil
+	}
+	if t.SHA != tree || t.Truncated == nil || t.Tree == nil {
+		if e.publication {
+			return nil, nil, false, ErrResponse
+		}
+		return nil, nil, false, nil
+	}
+	if *t.Truncated || len(t.Tree) > 2048 {
 		return nil, nil, false, nil
 	}
 	byPath := map[string]treeItem{}
 	for _, v := range t.Tree {
 		if _, ok := byPath[v.Path]; ok {
+			if e.publication {
+				return nil, nil, false, ErrResponse
+			}
 			return nil, nil, false, nil
 		}
 		byPath[v.Path] = v
@@ -166,10 +207,17 @@ func (e *EvidenceClient) rootEvidence(ctx context.Context, r domain.Repository, 
 	facts := []domain.Fact{}
 	for _, p := range paths {
 		item := byPath[p]
+		if e.publication && item.Type == "blob" && (item.Mode == "100644" || item.Mode == "100755") &&
+			(!domain.IsSHA(item.SHA) || item.Size < 0) {
+			return nil, nil, false, ErrResponse
+		}
 		if item.Type != "blob" || (item.Mode != "100644" && item.Mode != "100755") || !domain.IsSHA(item.SHA) || item.Size <= 0 || item.Size > domain.PathLimit(p) {
 			continue
 		}
-		data, ok := e.blob(ctx, r.Name, item)
+		data, ok, err := e.blob(ctx, r.Name, item)
+		if err != nil && e.publication {
+			return nil, nil, false, err
+		}
 		if !ok {
 			continue
 		}
@@ -193,24 +241,34 @@ func (e *EvidenceClient) rootEvidence(ctx context.Context, r domain.Repository, 
 	}
 	return sources, facts, true, nil
 }
-func (e *EvidenceClient) blob(ctx context.Context, name string, t treeItem) ([]byte, bool) {
+func (e *EvidenceClient) blob(ctx context.Context, name string, t treeItem) ([]byte, bool, error) {
 	var b blobDTO
-	if _, err := e.getEvidence(ctx, name, "/git/blobs/"+t.SHA, evidenceResponse, &b); err != nil || b.SHA != t.SHA || b.Size != t.Size || b.Encoding != "base64" {
-		return nil, false
+	if _, err := e.getEvidence(ctx, name, "/git/blobs/"+t.SHA, evidenceResponse, &b); err != nil {
+		return nil, false, err
+	}
+	if b.SHA != t.SHA || b.Size != t.Size || b.Encoding != "base64" {
+		return nil, false, ErrResponse
 	}
 	raw, err := base64.StdEncoding.Strict().DecodeString(b.Content)
-	if err != nil || len(raw) != b.Size || !utf8.Valid(raw) || bytes.ContainsRune(raw, 0) {
-		return nil, false
-	}
-	for _, r := range string(raw) {
-		if unicode.Is(unicode.Cf, r) || unicode.IsControl(r) && r != '\n' && r != '\r' && r != '\t' {
-			return nil, false
-		}
+	if err != nil || len(raw) != b.Size {
+		return nil, false, ErrResponse
 	}
 	h := sha1.New()
 	fmt.Fprintf(h, "blob %d%c", len(raw), 0)
 	h.Write(raw)
-	return raw, hex.EncodeToString(h.Sum(nil)) == t.SHA
+	if hex.EncodeToString(h.Sum(nil)) != t.SHA {
+		return nil, false, ErrResponse
+	}
+	// Verified but unsupported content is not a transient transport failure.
+	if !utf8.Valid(raw) || bytes.ContainsRune(raw, 0) {
+		return nil, false, nil
+	}
+	for _, r := range string(raw) {
+		if unicode.Is(unicode.Cf, r) || unicode.IsControl(r) && r != '\n' && r != '\r' && r != '\t' {
+			return nil, false, nil
+		}
+	}
+	return raw, true, nil
 }
 
 // fenceLine accepts only top-level fences (up to three ASCII spaces).

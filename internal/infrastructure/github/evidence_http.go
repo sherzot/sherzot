@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -19,6 +20,11 @@ const requestBudget = 55
 const perRepoBudget = 13
 const evidenceResponse = 256 * 1024
 const treeResponse = 1024 * 1024
+
+// Only an explicitly absent ref or a bounded optional response is an
+// availability-independent reason to omit evidence in publication mode.
+var errEvidenceAbsent = errors.New("evidence ref absent")
+var errEvidenceTooLarge = errors.New("optional evidence exceeds limit")
 
 type budgetTransport struct {
 	base      http.RoundTripper
@@ -197,23 +203,45 @@ func evidenceURL(u *url.URL, owner string) bool {
 }
 
 type EvidenceClient struct {
-	client *Client
-	budget *budgetTransport
+	client      *Client
+	budget      *budgetTransport
+	publication bool
 }
 
 func NewEvidenceClient(p config.Profile) (*EvidenceClient, error) {
+	return newEvidence(p, false)
+}
+
+// NewPublicationEvidenceClient preserves the anonymous source boundary but
+// never treats external quota or a transient request failure as source data.
+func NewPublicationEvidenceClient(p config.Profile) (*EvidenceClient, error) {
+	return newEvidence(p, true)
+}
+
+func newEvidence(p config.Profile, publication bool) (*EvidenceClient, error) {
 	c, err := New(p, "")
 	if err != nil {
 		return nil, err
 	}
 	// Explicit transport with no proxy, cookie jar, redirect, or credentials.
 	t := &http.Transport{DisableKeepAlives: true, MaxResponseHeaderBytes: 64 * 1024}
-	return newEvidenceClient(c, t), nil
+	e := newEvidenceClient(c, t)
+	if publication {
+		e.enablePublication()
+	}
+	return e, nil
+}
+
+// A successful strict discovery uses exactly one request per page. A failed
+// page cannot consume extra retry slots and alter later evidence selection.
+func (e *EvidenceClient) enablePublication() {
+	e.publication = true
+	e.client.profile.MaxAttempts = 1
 }
 func newEvidenceClient(c *Client, t http.RoundTripper) *EvidenceClient {
 	b := &budgetTransport{base: t, client: c, remaining: requestBudget, ids: map[int64]bool{}}
 	c.http.Transport = b
-	return &EvidenceClient{c, b}
+	return &EvidenceClient{client: c, budget: b}
 }
 func (e *EvidenceClient) ListPublicRepositories(ctx context.Context) ([]domain.Repository, error) {
 	e.budget.ids = map[int64]bool{}
@@ -235,6 +263,11 @@ func (e *EvidenceClient) ListPublicRepositories(ctx context.Context) ([]domain.R
 }
 func (e *EvidenceClient) ReserveFinalDiscovery() { e.budget.reserve = 3 * e.budget.attempts }
 func (e *EvidenceClient) CanCollect() bool {
+	if e.publication {
+		// Selection depends only on the deterministic local request ceiling.
+		// The actual transport still enforces the lower remote rate quota.
+		return requestBudget-e.budget.attempts-e.budget.reserve >= perRepoBudget
+	}
 	return e.budget.capacity()-e.budget.reserve >= perRepoBudget
 }
 func (e *EvidenceClient) getEvidence(ctx context.Context, name, suffix string, limit int, out any) (http.Header, error) {
@@ -255,15 +288,36 @@ func (e *EvidenceClient) getEvidence(ctx context.Context, name, suffix string, l
 	req.Header.Set("User-Agent", "sherzot-profile-sync/3")
 	resp, err := e.client.http.Do(req)
 	if err != nil {
+		if e.publication && errors.Is(err, ErrLimit) {
+			return nil, ErrLimit
+		}
 		return nil, ErrRequest
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
+		if e.publication && (resp.StatusCode == http.StatusTooManyRequests ||
+			resp.StatusCode == http.StatusForbidden && (resp.Header.Get("X-RateLimit-Remaining") == "0" || resp.Header.Get("Retry-After") != "")) {
+			return nil, ErrRateLimit
+		}
+		if e.publication && (strings.HasPrefix(suffix, "/git/ref/heads/") &&
+			(resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusConflict) ||
+			strings.HasPrefix(suffix, "/git/ref/tags/") && resp.StatusCode == http.StatusNotFound) {
+			return nil, errEvidenceAbsent
+		}
 		return nil, ErrStatus
 	}
 	limit = min(limit, int(e.client.profile.MaxResponseBytes))
 	b, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
-	if err != nil || len(b) > limit || !utf8.Valid(b) {
+	if err != nil {
+		return nil, ErrResponse
+	}
+	if len(b) > limit {
+		if e.publication {
+			return nil, errEvidenceTooLarge
+		}
+		return nil, ErrResponse
+	}
+	if !utf8.Valid(b) {
 		return nil, ErrResponse
 	}
 	d := json.NewDecoder(bytes.NewReader(b))

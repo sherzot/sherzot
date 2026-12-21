@@ -53,7 +53,32 @@ are not installed; the schedule covers changes without emitter setup.
 Dispatcher payload does not choose repositories, paths, credentials or commands.
 Each run independently rediscovers the entire public scope twice, checks
 exact main before/after, and requires equal preflight hashes. Only the digest
-crosses jobs. A no-op creates neither branch nor PR. Existing exact automation
+crosses jobs. Both collectors and the manual preview must use
+`enrich --publication` (including the existing prior snapshot if present).
+Offline P3 `enrich` retains its original fallback behavior. Strict mode:
+
+- A successful discovery takes one attempt per page, with the existing
+  final-discovery reserve and 55-request/13-request limits. The local
+  remaining request budget determines eligible evidence collection; the
+  response rate-limit header only constrains transport and can stop the run.
+  If sufficient local capacity remains but external capacity does not,
+  abort the entire collection; never emit a quota-dependent candidate.
+- Transport failures, rate limiting, uncertain responses and immutable-object
+  integrity errors stop publication before token minting. Missing default
+  refs (404/409) must be observed twice with public metadata rechecked;
+  an absent release tag, ineligible projects, deterministic local budget,
+  bounded optional commit/tree/release responses or verified unsupported
+  content retain conservative evidence fallback. The final anonymous
+  inventory/ref checks and the full digest comparison remain mandatory.
+- Each job logs only the bounded canonical preflight report (baseline IDs,
+  three fixed artifact paths, operations and per-artifact SHA-256 hashes)
+  plus its full report digest. Failed collections report only fixed reason
+  codes. No raw source payload, artifacts, tokens, or report bytes are
+  transferred between jobs. Compare artifact hashes on mismatch; do not
+  weaken the gate or re-use a stale preview. Actual source drift and runner
+  rate-limit failures can still block the run safely.
+
+A no-op creates neither branch nor PR. Existing exact automation
 PR is reused; stale/conflicting PR blocks publication. The App creates a
 review PR, never merges. Verify exact HEAD CI and run a fresh independent
 public source collection before owner approval/merge; compare current

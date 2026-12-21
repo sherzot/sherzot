@@ -9,6 +9,16 @@ Supersedes ADR-010's stable bot ref assumption; preserves ADR-008/009/011/012.
 - Collect anonymously twice, independently, at exact trusted main; compare
   canonical preflight-report SHA-256. No source payload, credentials, staged
   files, cache or artifacts cross the new publisher's job boundary.
+  Both independent collectors and the manual preview use explicit
+  `enrich --publication`: select eligible projects by the local 55-request
+  ceiling and 13-request per-repository reserve, not by live anonymous quota.
+  A lower actual quota is still enforced; insufficient capacity or uncertain
+  upstream input aborts, rather than producing a different metadata-only
+  candidate. A strict discovery has one attempt per page. Verified absence
+  and deterministic content-policy exclusions may still fall back. Ordinary
+  P3 enrichment is unchanged. Log the existing bounded canonical preflight
+  report (fixed paths, operations and hashes only) in each job; still pass
+  only the complete report digest between jobs.
 - A separate main-only protected environment issues a short-lived GitHub App
   installation token restricted to the public profile repository. It never
   enters source collection. No PAT, AI inference, workflow-write,

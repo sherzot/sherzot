@@ -17,7 +17,7 @@ import (
 const version = "0.3.0"
 
 func usage(w io.Writer) {
-	fmt.Fprintln(w, "Usage: profile-sync [--help | version | discover [--config PATH] [--projects PATH] | plan | generate | validate | enrich | plan-evidence | generate-evidence | validate-evidence | preflight | publish]\nPreview: --discovery PATH [--readme PATH] [--projects PATH] [--out ABSOLUTE_PATH (generate/validate only)]\nEvidence: enrich [--config PATH] [--projects PATH] [--prior PATH]; plan-evidence | generate-evidence | validate-evidence --enrichment PATH [--readme PATH] [--out ABSOLUTE_PATH (generate/validate only)]\nPreflight: --repo ABSOLUTE_PATH --base SHA --tree SHA --enrichment ABSOLUTE_PATH --stage ABSOLUTE_PATH\nPublish: same flags plus --report-sha256 SHA256 (trusted workflow only)")
+	fmt.Fprintln(w, "Usage: profile-sync [--help | version | discover [--config PATH] [--projects PATH] | plan | generate | validate | enrich | plan-evidence | generate-evidence | validate-evidence | preflight | publish]\nPreview: --discovery PATH [--readme PATH] [--projects PATH] [--out ABSOLUTE_PATH (generate/validate only)]\nEvidence: enrich [--config PATH] [--projects PATH] [--prior PATH] [--publication]; plan-evidence | generate-evidence | validate-evidence --enrichment PATH [--readme PATH] [--out ABSOLUTE_PATH (generate/validate only)]\nPreflight: --repo ABSOLUTE_PATH --base SHA --tree SHA --enrichment ABSOLUTE_PATH --stage ABSOLUTE_PATH\nPublish: same flags plus --report-sha256 SHA256 (trusted workflow only)")
 }
 
 type sourceFactory func(config.Profile, string) (application.RepositorySource, error)
