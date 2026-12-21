@@ -25,7 +25,16 @@ func (e *EvidenceClient) release(ctx context.Context, r domain.Repository, rev, 
 	no := func() (domain.PinnedSource, domain.Fact, bool, error) {
 		return domain.PinnedSource{}, domain.Fact{}, false, nil
 	}
-	if err != nil || rows == nil || len(rows) > 10 {
+	if err != nil {
+		if e.publication && err != errEvidenceTooLarge {
+			return domain.PinnedSource{}, domain.Fact{}, false, err
+		}
+		return no()
+	}
+	if rows == nil || len(rows) > 10 {
+		if e.publication {
+			return domain.PinnedSource{}, domain.Fact{}, false, ErrResponse
+		}
 		return no()
 	}
 	for _, v := range rows {
@@ -39,7 +48,10 @@ func (e *EvidenceClient) release(ctx context.Context, r domain.Repository, rev, 
 	var picked releaseDTO
 	ids := map[int64]bool{}
 	for _, v := range rows {
-		if v.ID <= 0 || ids[v.ID] {
+		if v.ID <= 0 || ids[v.ID] || e.publication && (v.Draft == nil || v.Prerelease == nil) {
+			if e.publication {
+				return domain.PinnedSource{}, domain.Fact{}, false, ErrResponse
+			}
 			return no()
 		}
 		ids[v.ID] = true
@@ -54,11 +66,17 @@ func (e *EvidenceClient) release(ctx context.Context, r domain.Repository, rev, 
 	}
 	o, err := e.ref(ctx, r.Name, "tags", picked.Tag)
 	if err != nil {
+		if e.publication && err != errEvidenceAbsent {
+			return domain.PinnedSource{}, domain.Fact{}, false, err
+		}
 		return no()
 	}
 	for i := 0; o.Type == "tag" && i < 2; i++ {
 		var tag tagDTO
 		if _, err := e.getEvidence(ctx, r.Name, "/git/tags/"+o.SHA, evidenceResponse, &tag); err != nil || tag.SHA != o.SHA || !domain.IsSHA(tag.Object.SHA) {
+			if e.publication {
+				return domain.PinnedSource{}, domain.Fact{}, false, ErrResponse
+			}
 			return no()
 		}
 		o = tag.Object

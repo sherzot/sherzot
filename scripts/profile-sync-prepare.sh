@@ -46,7 +46,7 @@ prior=()
 if test -e data/profile-sync/snapshot.json; then
   prior=(--prior data/profile-sync/snapshot.json)
 fi
-"$work/profile-sync" enrich "${prior[@]}" > "$work/enrichment.json"
+"$work/profile-sync" enrich --publication "${prior[@]}" > "$work/enrichment.json"
 "$work/profile-sync" generate-evidence --enrichment "$work/enrichment.json" --readme "$repo/README.md" --out "$work/stage" > "$work/generate.manifest"
 "$work/profile-sync" preflight --repo "$repo" --base "$EXPECTED_SHA" --tree "$tree" --enrichment "$work/enrichment.json" --stage "$work/stage" > "$work/report.json"
 test "$(wc -c < "$work/report.json")" -le 4096
@@ -55,3 +55,6 @@ digest="$(sha256sum "$work/report.json" | cut -d ' ' -f 1)"
 [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
 printf 'work=%s\ntree=%s\ndigest=%s\n' "$work" "$tree" "$digest" >> "${GITHUB_OUTPUT:?}"
 printf 'Verified preflight report SHA256: %s\n' "$digest"
+# Canonical preflight contains only fixed paths, operations and digests, no
+# source payload or artifact bytes. Log it locally; only digest crosses jobs.
+cat "$work/report.json"

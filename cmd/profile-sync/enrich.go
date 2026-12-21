@@ -17,11 +17,27 @@ import (
 	"github.com/sherzot/sherzot/internal/infrastructure/staging"
 )
 
-type evidenceFactory func(config.Profile) (application.SourceEvidence, error)
+type evidenceFactory func(config.Profile, bool) (application.SourceEvidence, error)
 
-func newEvidence(p config.Profile) (application.SourceEvidence, error) {
+func newEvidence(p config.Profile, publication bool) (application.SourceEvidence, error) {
+	if publication {
+		return github.NewPublicationEvidenceClient(p)
+	}
 	return github.NewEvidenceClient(p)
 }
+func publicationFailure(err error) string {
+	switch err {
+	case github.ErrLimit, github.ErrRateLimit:
+		return "budget_or_rate_limit"
+	case github.ErrStatus, github.ErrRequest:
+		return "upstream_unavailable"
+	case github.ErrResponse, github.ErrPagination, github.ErrVisibility, domain.ErrEvidence:
+		return "integrity_or_visibility"
+	default:
+		return "collection_failed"
+	}
+}
+
 func evidenceInput(path string, max int) ([]byte, error) {
 	for _, v := range strings.Split(filepath.ToSlash(path), "/") {
 		if v == ".." {
@@ -36,6 +52,7 @@ func enrich(ctx context.Context, args []string, stdout, stderr io.Writer, factor
 	profile := fs.String("config", "config/profile.json", "profile config")
 	projects := fs.String("projects", "config/projects.json", "projects config")
 	priorPath := fs.String("prior", "", "prior v2 snapshot")
+	publication := fs.Bool("publication", false, "strict independent publication collection")
 	if fs.Parse(args) != nil || fs.NArg() != 0 {
 		usage(stderr)
 		return 2
@@ -67,7 +84,7 @@ func enrich(ctx context.Context, args []string, stdout, stderr io.Writer, factor
 		}
 		prior = &s
 	}
-	source, err := factory(p)
+	source, err := factory(p, *publication)
 	if err != nil {
 		fmt.Fprintln(stderr, "invalid evidence client")
 		return 2
@@ -75,6 +92,10 @@ func enrich(ctx context.Context, args []string, stdout, stderr io.Writer, factor
 	s, err := (application.Enrich{Source: source, Policy: j.Policy(), Concepts: j.Concepts, Timeout: time.Duration(p.DiscoveryTimeout) * time.Second}).Run(ctx, prior)
 	if err != nil {
 		fmt.Fprintln(stderr, "evidence collection failed; no candidate produced")
+		if *publication {
+			// Never print an upstream error string or source content.
+			fmt.Fprintln(stderr, "publication collection failure:", publicationFailure(err))
+		}
 		return 1
 	}
 	b, err := codec.Encode(ctx, s)

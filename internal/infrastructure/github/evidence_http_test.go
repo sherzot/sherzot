@@ -288,3 +288,26 @@ func TestP3UnsafeMetadataBoundary(t *testing.T) {
 		t.Fatal("unsafe request")
 	}
 }
+
+func TestPublicationEvidenceClientPolicy(t *testing.T) {
+	c, err := NewPublicationEvidenceClient(profile())
+	if err != nil || !c.publication || c.client.profile.MaxAttempts != 1 || c.client.token != "" || c.client.http.Jar != nil {
+		t.Fatal("publication client policy", err)
+	}
+	if _, err := NewPublicationEvidenceClient(config.Profile{}); err == nil {
+		t.Fatal("invalid publication config")
+	}
+	c = mockEvidence(t, func(req *http.Request) (*http.Response, error) {
+		t.Fatal("transport must not be reached")
+		return nil, nil
+	})
+	c.enablePublication()
+	c.budget.remaining = 1
+	c.budget.reserve = 3
+	if !c.CanCollect() {
+		t.Fatal("remote quota must not affect selection")
+	}
+	if _, err := c.getEvidence(context.Background(), "a", "", 100, new(any)); err == nil {
+		t.Fatal("remote quota must still be enforced by transport")
+	}
+}

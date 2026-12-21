@@ -13,6 +13,7 @@ import (
 	"github.com/sherzot/sherzot/internal/application"
 	"github.com/sherzot/sherzot/internal/config"
 	"github.com/sherzot/sherzot/internal/domain"
+	"github.com/sherzot/sherzot/internal/infrastructure/github"
 )
 
 type cliEvidenceSource struct{ err error }
@@ -36,7 +37,7 @@ func absolute(t *testing.T, p string) string {
 func TestEnrichCLI(t *testing.T) {
 	ctx := context.Background()
 	args := []string{"--config", absolute(t, "../../config/profile.json"), "--projects", absolute(t, "../../config/projects.json")}
-	factory := func(config.Profile) (application.SourceEvidence, error) { return cliEvidenceSource{}, nil }
+	factory := func(config.Profile, bool) (application.SourceEvidence, error) { return cliEvidenceSource{}, nil }
 	for _, tc := range []struct {
 		args []string
 		code int
@@ -46,7 +47,7 @@ func TestEnrichCLI(t *testing.T) {
 			t.Fatalf("%v code %d: %s", tc.args, code, e.String())
 		}
 	}
-	for _, f := range []evidenceFactory{func(config.Profile) (application.SourceEvidence, error) { return nil, errors.New("SECRET") }, func(config.Profile) (application.SourceEvidence, error) {
+	for _, f := range []evidenceFactory{func(config.Profile, bool) (application.SourceEvidence, error) { return nil, errors.New("SECRET") }, func(config.Profile, bool) (application.SourceEvidence, error) {
 		return cliEvidenceSource{errors.New("SECRET")}, nil
 	}} {
 		var o, e bytes.Buffer
@@ -74,7 +75,7 @@ func TestEnrichCLI(t *testing.T) {
 	if enrich(ctx, append(append([]string{}, args...), "--prior", prior), io.Discard, io.Discard, factory) != 2 {
 		t.Fatal("invalid prior")
 	}
-	if _, err := newEvidence(config.Profile{}); err == nil {
+	if _, err := newEvidence(config.Profile{}, false); err == nil {
 		t.Fatal("config")
 	}
 }
@@ -91,7 +92,9 @@ func TestCredentialEnrichCLI(t *testing.T) {
 	ctx := context.Background()
 	bad := "ghs_" + strings.Repeat("X", 36)
 	args := []string{"--config", absolute(t, "../../config/profile.json"), "--projects", absolute(t, "../../config/projects.json")}
-	factory := func(config.Profile) (application.SourceEvidence, error) { return unsafeCLISource{value: bad}, nil }
+	factory := func(config.Profile, bool) (application.SourceEvidence, error) {
+		return unsafeCLISource{value: bad}, nil
+	}
 	var o, e bytes.Buffer
 	if enrich(ctx, args, &o, &e, factory) != 1 || o.Len() != 0 || bytes.Contains(e.Bytes(), []byte(bad)) || e.Len() == 0 {
 		t.Fatal("unsafe output")
@@ -109,5 +112,67 @@ func TestCredentialEnrichCLI(t *testing.T) {
 	e.Reset()
 	if enrich(ctx, append(args, "--prior", prior), &o, &e, factory) != 2 || o.Len() != 0 || bytes.Contains(e.Bytes(), []byte(bad)) {
 		t.Fatal("unsafe prior")
+	}
+}
+
+func TestPublicationEnrichCLI(t *testing.T) {
+	ctx := context.Background()
+	args := []string{"--config", absolute(t, "../../config/profile.json"), "--projects", absolute(t, "../../config/projects.json")}
+	for _, strict := range []bool{false, true} {
+		a := append([]string{}, args...)
+		if strict {
+			a = append(a, "--publication")
+		}
+		var o, e bytes.Buffer
+		called := false
+		factory := func(_ config.Profile, publication bool) (application.SourceEvidence, error) {
+			called = true
+			if publication != strict {
+				t.Fatal("incorrect evidence collection mode")
+			}
+			return cliEvidenceSource{}, nil
+		}
+		if code := enrich(ctx, a, &o, &e, factory); code != 0 || !called || o.Len() == 0 {
+			t.Fatal("publication mode", code)
+		}
+	}
+	p, _, err := config.Load(args[1], args[3])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := newEvidence(p, true); err != nil {
+		t.Fatal("strict factory", err)
+	}
+	var o, e bytes.Buffer
+	failure := func(_ config.Profile, publication bool) (application.SourceEvidence, error) {
+		if !publication {
+			t.Fatal("strict mode not selected")
+		}
+		return cliEvidenceSource{errors.New("SECRET")}, nil
+	}
+	if enrich(ctx, append(args, "--publication"), &o, &e, failure) != 1 || o.Len() != 0 || bytes.Contains(e.Bytes(), []byte("SECRET")) || !strings.Contains(e.String(), "collection_failed") {
+		t.Fatal("publication failure must not output candidate or raw error")
+	}
+	for _, tc := range []struct {
+		err  error
+		code string
+	}{
+		{github.ErrLimit, "budget_or_rate_limit"},
+		{github.ErrRateLimit, "budget_or_rate_limit"},
+		{github.ErrStatus, "upstream_unavailable"},
+		{github.ErrRequest, "upstream_unavailable"},
+		{github.ErrResponse, "integrity_or_visibility"},
+		{github.ErrPagination, "integrity_or_visibility"},
+		{github.ErrVisibility, "integrity_or_visibility"},
+		{domain.ErrEvidence, "integrity_or_visibility"},
+	} {
+		o.Reset()
+		e.Reset()
+		f := func(config.Profile, bool) (application.SourceEvidence, error) {
+			return cliEvidenceSource{tc.err}, nil
+		}
+		if enrich(ctx, append(args, "--publication"), &o, &e, f) != 1 || o.Len() != 0 || !strings.Contains(e.String(), tc.code) {
+			t.Fatal("sanitized diagnostic", tc.code)
+		}
 	}
 }

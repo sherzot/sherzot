@@ -3,15 +3,22 @@ package github
 import (
 	"context"
 	"crypto/sha1"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/sherzot/sherzot/internal/application"
 	"github.com/sherzot/sherzot/internal/domain"
+	"github.com/sherzot/sherzot/internal/infrastructure/evidencejson"
+	"github.com/sherzot/sherzot/internal/infrastructure/render"
 )
 
 func fixtures(t *testing.T) map[string]json.RawMessage {
@@ -165,7 +172,7 @@ func TestRootBlobIntegrityAndLimits(t *testing.T) {
 		raw, _ := json.Marshal(b)
 		m[key] = raw
 		c := mockEvidence(t, fixtureTransport(t, m))
-		if _, ok := c.blob(ctx, "sample", item); ok {
+		if _, ok, _ := c.blob(ctx, "sample", item); ok {
 			t.Fatal("blob corruption")
 		}
 	}
@@ -289,5 +296,265 @@ func TestCollectCredentialAndContext(t *testing.T) {
 	r.DefaultBranch = bad
 	if _, err := c.Collect(ctx, r); err != domain.ErrEvidence || c.budget.attempts != before {
 		t.Fatal("unsafe branch request")
+	}
+}
+
+// Exercise the whole independent collection -> canonical preflight path,
+// rather than comparing only selected claims or ignoring snapshot bytes.
+func publicationSnapshot(t *testing.T, c *EvidenceClient) (domain.EnrichedSnapshot, error) {
+	t.Helper()
+	c.enablePublication()
+	return (application.Enrich{Source: c, Policy: domain.Policy{}, Concepts: []domain.Concept{}, Timeout: time.Second}).Run(context.Background(), nil)
+}
+
+func publicationDigest(t *testing.T, s domain.EnrichedSnapshot) [32]byte {
+	t.Helper()
+	readme, err := os.ReadFile("../../../testdata/evidence/README.source.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := application.PublicationPreflight{
+		Preview: application.EnrichedPreview{Renderer: render.Renderer{}, Codec: evidencejson.JSON{}},
+		ValidateStage: func(_ context.Context, c application.Candidate) error {
+			if len(c.Artifacts) != 3 {
+				return application.ErrArtifact
+			}
+			return nil
+		},
+	}
+	report, err := p.Plan(context.Background(), strings.Repeat("a", 40), strings.Repeat("b", 40), application.PublicationBaseline{Readme: readme}, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sha256.Sum256(report)
+}
+
+func TestPublicationIndependentDigest(t *testing.T) {
+	m := fixtures(t)
+	var digest [32]byte
+	for _, quota := range []int{54, 30, 15} {
+		t.Run(strconv.Itoa(quota), func(t *testing.T) {
+			c := mockEvidence(t, func(req *http.Request) (*http.Response, error) {
+				resp, err := fixtureTransport(t, m)(req)
+				if req.URL.Path == "/users/sherzot/repos" {
+					resp.Header.Set("X-RateLimit-Remaining", strconv.Itoa(quota))
+				}
+				return resp, err
+			})
+			s, err := publicationSnapshot(t, c)
+			if quota == 15 {
+				if err != ErrLimit || s.Entries != nil {
+					t.Fatal("low quota must not produce a metadata-only candidate", err)
+				}
+				return
+			}
+			if err != nil || len(s.Entries) != 1 || s.Entries[0].EvidenceState != "pinned" {
+				t.Fatal("valid evidence", err)
+			}
+			d := publicationDigest(t, s)
+			t.Logf("quota=%d digest=%x", quota, d)
+			if quota == 54 {
+				digest = d
+			} else if digest != d {
+				t.Fatal("independent valid candidates diverge")
+			}
+		})
+	}
+	// Source drift still changes the full report digest.
+	var rows []map[string]any
+	if json.Unmarshal(m["/users/sherzot/repos"], &rows) != nil {
+		t.Fatal("fixture")
+	}
+	rows[0]["description"] = "New public metadata"
+	m["/users/sherzot/repos"], _ = json.Marshal(rows)
+	m["/repos/sherzot/sample"], _ = json.Marshal(rows[0])
+	s, err := publicationSnapshot(t, mockEvidence(t, fixtureTransport(t, m)))
+	if err != nil || publicationDigest(t, s) == digest {
+		t.Fatal("real drift must remain visible", err)
+	}
+}
+
+func TestPublicationOptionalFailuresBlockCandidate(t *testing.T) {
+	prefix := "/repos/sherzot/sample"
+	commit := prefix + "/git/commits/" + strings.Repeat("a", 40)
+	tree := prefix + "/git/trees/" + strings.Repeat("b", 40)
+	m := fixtures(t)
+	var td treeDTO
+	if json.Unmarshal(m[tree], &td) != nil {
+		t.Fatal("fixture")
+	}
+	blob := prefix + "/git/blobs/" + td.Tree[0].SHA
+	for _, tc := range []struct {
+		name, path, body string
+		status           int
+		header           http.Header
+		transportErr     bool
+	}{
+		{"discovery no retry", "/users/sherzot/repos", "{}", 503, nil, false},
+		{"metadata", prefix, "{}", 503, nil, false},
+		{"pin", prefix + "/git/ref/heads/main", "{}", 503, nil, false},
+		{"commit", commit, "{}", 503, nil, false},
+		{"tree", tree, "{}", 503, nil, false},
+		{"blob", blob, "{}", 503, nil, false},
+		{"releases", prefix + "/releases", "{}", 503, nil, false},
+		{"tag", prefix + "/git/ref/tags/v1.0", "{}", 503, nil, false},
+		{"rate limit", commit, "{}", 429, nil, false},
+		{"secondary rate limit", commit, "{}", 403, nil, false},
+		{"immutable 404", blob, "{}", 404, nil, false},
+		{"malformed commit", commit, "{}", 200, nil, false},
+		{"malformed tree", tree, "{}", 200, nil, false},
+		{"malformed blob", blob, "{}", 200, nil, false},
+		{"malformed releases", prefix + "/releases", "null", 200, nil, false},
+		{"malformed tag", prefix + "/git/ref/tags/v1.0", "{}", 200, nil, false},
+		{"malformed JSON", commit, "{", 200, nil, false},
+		{"network", blob, "", 0, nil, true},
+		{"invalid quota", commit, string(m[commit]), 200, http.Header{"X-Ratelimit-Remaining": {"bad"}}, false},
+		{"quota drops mid-collection", commit, string(m[commit]), 200, http.Header{"X-Ratelimit-Remaining": {"3"}}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			hits := 0
+			c := mockEvidence(t, func(req *http.Request) (*http.Response, error) {
+				if req.URL.Path == tc.path {
+					hits++
+					if tc.transportErr {
+						return nil, errors.New("untrusted transport detail")
+					}
+					return response(tc.status, tc.body, tc.header), nil
+				}
+				return fixtureTransport(t, m)(req)
+			})
+			s, err := publicationSnapshot(t, c)
+			if err == nil || s.Entries != nil || hits != 1 || strings.Contains(err.Error(), "untrusted transport detail") {
+				t.Fatal("uncertain input yielded a candidate or retry", err, hits)
+			}
+		})
+	}
+}
+
+func TestPublicationStableFallbackAndRefDrift(t *testing.T) {
+	prefix := "/repos/sherzot/sample"
+	head := prefix + "/git/ref/heads/main"
+	tag := prefix + "/git/ref/tags/v1.0"
+	tree := prefix + "/git/trees/" + strings.Repeat("b", 40)
+	commit := prefix + "/git/commits/" + strings.Repeat("a", 40)
+	for _, status := range []int{404, 409} {
+		m := fixtures(t)
+		hits := 0
+		c := mockEvidence(t, func(req *http.Request) (*http.Response, error) {
+			if req.URL.Path == head {
+				hits++
+				return response(status, "{}", nil), nil
+			}
+			return fixtureTransport(t, m)(req)
+		})
+		s, err := publicationSnapshot(t, c)
+		if err != nil || len(s.Entries) != 1 || s.Entries[0].ReasonCode != "revision_unavailable" || hits != 2 {
+			t.Fatal("stable empty ref fallback", err, hits)
+		}
+	}
+	m := fixtures(t)
+	hits := 0
+	c := mockEvidence(t, func(req *http.Request) (*http.Response, error) {
+		if req.URL.Path == head {
+			hits++
+			if hits == 1 {
+				return response(404, "{}", nil), nil
+			}
+		}
+		return fixtureTransport(t, m)(req)
+	})
+	if s, err := publicationSnapshot(t, c); err == nil || s.Entries != nil {
+		t.Fatal("ref became available during collection")
+	}
+	for _, tc := range []struct{ path, body, reason string }{
+		{tree, "{\"sha\":\"" + strings.Repeat("b", 40) + "\",\"truncated\":true,\"tree\":[]}", "no_safe_evidence"},
+		{tree, strings.Repeat(" ", treeResponse+1), "no_safe_evidence"},
+		{commit, strings.Repeat(" ", evidenceResponse+1), "no_safe_evidence"},
+		{prefix + "/releases", strings.Repeat(" ", evidenceResponse+1), "verified"},
+	} {
+		c := mockEvidence(t, func(req *http.Request) (*http.Response, error) {
+			if req.URL.Path == tc.path {
+				return response(200, tc.body, nil), nil
+			}
+			return fixtureTransport(t, m)(req)
+		})
+		s, err := publicationSnapshot(t, c)
+		if err != nil || len(s.Entries) != 1 || s.Entries[0].ReasonCode != tc.reason {
+			t.Fatal("stable resource fallback", err)
+		}
+	}
+	c = mockEvidence(t, func(req *http.Request) (*http.Response, error) {
+		if req.URL.Path == tag {
+			return response(404, "{}", nil), nil
+		}
+		return fixtureTransport(t, m)(req)
+	})
+	s, err := publicationSnapshot(t, c)
+	if err != nil || len(s.Entries) != 1 || s.Entries[0].EvidenceState != "pinned" {
+		t.Fatal("absent release tag must retain safe pinned facts", err)
+	}
+	for _, f := range s.Entries[0].Facts {
+		if f.Kind == domain.ReleaseFact {
+			t.Fatal("absent tag became release evidence")
+		}
+	}
+	// Actual local budget exhaustion, unlike remote quota, allows the same
+	// deterministic metadata fallback on both independent runners.
+	c = mockEvidence(t, fixtureTransport(t, m))
+	c.enablePublication()
+	r := repoFixture(t, c)
+	c.budget.attempts = requestBudget - c.budget.reserve - perRepoBudget + 1
+	if c.CanCollect() {
+		t.Fatal("local cap bypass")
+	}
+	if v, err := c.Collect(context.Background(), r); err != nil || v.Reason != "budget" {
+		t.Fatal("deterministic local budget", err)
+	}
+	// A corrupt tree cannot be silently classified as unsupported content.
+	var td treeDTO
+	if json.Unmarshal(m[tree], &td) != nil {
+		t.Fatal("fixture")
+	}
+	td.Tree = append(td.Tree, td.Tree[0])
+	m[tree], _ = json.Marshal(td)
+	c = mockEvidence(t, fixtureTransport(t, m))
+	if s, err := publicationSnapshot(t, c); err == nil || s.Entries != nil {
+		t.Fatal("duplicate tree path")
+	}
+}
+
+func TestPublicationVerifiedUnsupportedBlob(t *testing.T) {
+	m := fixtures(t)
+	replaceBlobFixture(t, m, "README.md", "# Overview\x00")
+	s, err := publicationSnapshot(t, mockEvidence(t, fixtureTransport(t, m)))
+	if err != nil || len(s.Entries) != 1 {
+		t.Fatal("verified unsupported source should not block other facts", err)
+	}
+	for _, source := range s.Entries[0].Sources {
+		if source.Path == "README.md" {
+			t.Fatal("unsupported source became evidence")
+		}
+	}
+	// A genuine revision change stays detectable; never ignore the report diff.
+	m = fixtures(t)
+	ref := "/repos/sherzot/sample/git/ref/heads/main"
+	hits := 0
+	c := mockEvidence(t, func(req *http.Request) (*http.Response, error) {
+		if req.URL.Path == ref {
+			hits++
+			if hits == 2 {
+				return response(200, strings.ReplaceAll(string(m[ref]), strings.Repeat("a", 40), strings.Repeat("d", 40)), nil), nil
+			}
+		}
+		return fixtureTransport(t, m)(req)
+	})
+	if s, err := publicationSnapshot(t, c); err == nil || s.Entries != nil {
+		t.Fatal("pin drift")
+	}
+	// Preserve credential fail-closed in publication mode.
+	m = fixtures(t)
+	replaceBlobFixture(t, m, "README.md", "# Overview\n<!-- ghs_"+strings.Repeat("X", 36)+" -->")
+	if s, err := publicationSnapshot(t, mockEvidence(t, fixtureTransport(t, m))); err != domain.ErrEvidence || s.Entries != nil {
+		t.Fatal("credential-shaped source accepted")
 	}
 }
