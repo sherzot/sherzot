@@ -3,23 +3,23 @@
 <rect x="1" y="1" width="478" height="278" rx="12" fill="#0B1020" stroke="#3A6966"/>
 <g font-family="Arial, Helvetica, sans-serif">
 <text x="20" y="30" fill="#5EEAD4" font-size="19" text-anchor="start">Top Languages</text>
-<rect x="20.000" y="45" width="202.850" height="9" fill="#0F766E"/>
-<rect x="222.850" y="45" width="136.930" height="9" fill="#059669"/>
-<rect x="359.779" y="45" width="44.932" height="9" fill="#10B981"/>
-<rect x="404.712" y="45" width="19.466" height="9" fill="#34D399"/>
-<rect x="424.178" y="45" width="13.645" height="9" fill="#5EEAD4"/>
-<rect x="437.822" y="45" width="22.178" height="9" fill="#94A3B8"/>
+<rect x="20.000" y="45" width="200.500" height="9" fill="#0F766E"/>
+<rect x="220.500" y="45" width="135.975" height="9" fill="#059669"/>
+<rect x="356.475" y="45" width="47.656" height="9" fill="#10B981"/>
+<rect x="404.131" y="45" width="19.743" height="9" fill="#34D399"/>
+<rect x="423.873" y="45" width="13.487" height="9" fill="#5EEAD4"/>
+<rect x="437.360" y="45" width="22.640" height="9" fill="#94A3B8"/>
 <text x="20" y="82" fill="#F8FAFC" font-size="14" text-anchor="start">PHP</text>
-<text x="460" y="82" fill="#5EEAD4" font-size="14" text-anchor="end">46.1%</text>
+<text x="460" y="82" fill="#5EEAD4" font-size="14" text-anchor="end">45.6%</text>
 <text x="20" y="113" fill="#F8FAFC" font-size="14" text-anchor="start">TypeScript</text>
-<text x="460" y="113" fill="#5EEAD4" font-size="14" text-anchor="end">31.1%</text>
+<text x="460" y="113" fill="#5EEAD4" font-size="14" text-anchor="end">30.9%</text>
 <text x="20" y="144" fill="#F8FAFC" font-size="14" text-anchor="start">Go</text>
-<text x="460" y="144" fill="#5EEAD4" font-size="14" text-anchor="end">10.2%</text>
+<text x="460" y="144" fill="#5EEAD4" font-size="14" text-anchor="end">10.8%</text>
 <text x="20" y="175" fill="#F8FAFC" font-size="14" text-anchor="start">JavaScript</text>
-<text x="460" y="175" fill="#5EEAD4" font-size="14" text-anchor="end">4.4%</text>
+<text x="460" y="175" fill="#5EEAD4" font-size="14" text-anchor="end">4.5%</text>
 <text x="20" y="206" fill="#F8FAFC" font-size="14" text-anchor="start">PLpgSQL</text>
 <text x="460" y="206" fill="#5EEAD4" font-size="14" text-anchor="end">3.1%</text>
 <text x="20" y="237" fill="#F8FAFC" font-size="14" text-anchor="start">Other</text>
-<text x="460" y="237" fill="#5EEAD4" font-size="14" text-anchor="end">5.0%</text>
+<text x="460" y="237" fill="#5EEAD4" font-size="14" text-anchor="end">5.1%</text>
 <text x="20" y="268" fill="#F8FAFC" font-size="10" text-anchor="start">Code bytes | excludes forks and archived repositories</text>
 </g></svg>
