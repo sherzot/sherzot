@@ -343,7 +343,7 @@ func TestPublicationIndependentDigest(t *testing.T) {
 			})
 			s, err := publicationSnapshot(t, c)
 			if quota == 15 {
-				if err != ErrLimit || s.Entries != nil {
+				if err != ErrRateLimit || s.Entries != nil {
 					t.Fatal("low quota must not produce a metadata-only candidate", err)
 				}
 				return
@@ -556,5 +556,51 @@ func TestPublicationVerifiedUnsupportedBlob(t *testing.T) {
 	replaceBlobFixture(t, m, "README.md", "# Overview\n<!-- ghs_"+strings.Repeat("X", 36)+" -->")
 	if s, err := publicationSnapshot(t, mockEvidence(t, fixtureTransport(t, m))); err != domain.ErrEvidence || s.Entries != nil {
 		t.Fatal("credential-shaped source accepted")
+	}
+}
+
+func TestAuthenticatedPublicationIndependentDigest(t *testing.T) {
+	m := fixtures(t)
+	token := "ghs_" + strings.Repeat("X", 36)
+	anon, err := publicationSnapshot(t, mockEvidence(t, fixtureTransport(t, m)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected := publicationDigest(t, anon)
+	for _, quota := range []int{1000, 60, 10} {
+		t.Run(strconv.Itoa(quota), func(t *testing.T) {
+			c, err := NewPublicationReadEvidenceClient(profile(), token)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.budget.base = transportFunc(func(req *http.Request) (*http.Response, error) {
+				if req.Header.Get("Authorization") != "Bearer "+token {
+					t.Fatal("missing read authentication")
+				}
+				resp, err := fixtureTransport(t, m)(req)
+				resp.Header.Set("X-RateLimit-Remaining", strconv.Itoa(quota))
+				return resp, err
+			})
+			s, err := publicationSnapshot(t, c)
+			if quota == 10 {
+				if err != ErrRateLimit || s.Entries != nil {
+					t.Fatal("lower remote quota must block", err)
+				}
+				return
+			}
+			if err != nil || publicationDigest(t, s) != expected || c.budget.attempts > requestBudget {
+				t.Fatal("authenticated candidate changed", err)
+			}
+			// An authenticated transport error may not cause anonymous retry.
+			c.budget.base = transportFunc(func(req *http.Request) (*http.Response, error) {
+				if req.Header.Get("Authorization") != "Bearer "+token {
+					t.Fatal("anonymous retry")
+				}
+				return response(401, token, nil), nil
+			})
+			if s, err := publicationSnapshot(t, c); err != ErrStatus || s.Entries != nil {
+				t.Fatal("auth failure did not stop", err)
+			}
+		})
 	}
 }

@@ -6,12 +6,12 @@ Supersedes ADR-010's stable bot ref assumption; preserves ADR-008/009/011/012.
 
 ## Decision
 
-- Collect anonymously twice, independently, at exact trusted main; compare
+- Collect public evidence twice, independently, at exact trusted main; compare
   canonical preflight-report SHA-256. No source payload, credentials, staged
   files, cache or artifacts cross the new publisher's job boundary.
   Both independent collectors and the manual preview use explicit
   `enrich --publication`: select eligible projects by the local 55-request
-  ceiling and 13-request per-repository reserve, not by live anonymous quota.
+  ceiling and 13-request per-repository reserve, not by live API quota.
   A lower actual quota is still enforced; insufficient capacity or uncertain
   upstream input aborts, rather than producing a different metadata-only
   candidate. A strict discovery has one attempt per page. Verified absence
@@ -19,6 +19,20 @@ Supersedes ADR-010's stable bot ref assumption; preserves ADR-008/009/011/012.
   P3 enrichment is unchanged. Log the existing bounded canonical preflight
   report (fixed paths, operations and hashes only) in each job; still pass
   only the complete report digest between jobs.
+- Owner-approved quota corrective decision (2026-12-21): trusted publication
+  and manual preview jobs use the built-in, per-job Actions installation
+  credential (`contents: read`), not a PAT or publisher token. Pass it only
+  to strict enrichment through PROFILE_ENGINE_READ_TOKEN, never to build,
+  rendering, preflight, Git commands or a subsequent step. Ordinary P3 and
+  explicitly anonymous strict CLI use remain anonymous. Authenticated calls
+  require fixed HTTPS GET endpoints, no caller authentication/cookies/proxy
+  or redirects, the complete public-only inventory, and matching public
+  metadata before source reads. The issuing profile repository is excluded
+  from authenticated evidence reads. Reject private/uncertain list responses,
+  verify metadata/ref and complete inventory again at the end, and preserve
+  local limits and independent report comparison. Fail closed on missing
+  workflow credentials, access errors or insufficient remote quota, without
+  retrying anonymously. No settings, new secrets or broader App access.
 - A separate main-only protected environment issues a short-lived GitHub App
   installation token restricted to the public profile repository. It never
   enters source collection. No PAT, AI inference, workflow-write,

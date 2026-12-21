@@ -54,6 +54,12 @@ type blobDTO struct {
 }
 
 func (e *EvidenceClient) metadata(ctx context.Context, r domain.Repository) error {
+	if e.budget.readToken != "" {
+		if e.budget.publicRepos[r.Name] != r.ID {
+			return ErrVisibility
+		}
+		delete(e.budget.verified, r.Name)
+	}
 	var d repositoryDTO
 	if _, err := e.getEvidence(ctx, r.Name, "", evidenceResponse, &d); err != nil {
 		return err
@@ -61,6 +67,9 @@ func (e *EvidenceClient) metadata(ctx context.Context, r domain.Repository) erro
 	actual, ok, err := d.repository(e.client)
 	if err != nil || !ok || !domain.CredentialSafeRepository(actual) || !reflect.DeepEqual(r, actual) {
 		return ErrVisibility
+	}
+	if e.budget.readToken != "" {
+		e.budget.verified[r.Name] = true
 	}
 	return nil
 }
@@ -97,8 +106,8 @@ func (e *EvidenceClient) Collect(ctx context.Context, r domain.Repository) (appl
 		return result, nil
 	}
 	if e.publication && e.budget.capacity()-e.budget.reserve < perRepoBudget {
-		// Do not let shared runner/IP quota decide which projects get evidence.
-		return result, ErrLimit
+		// Do not let the external quota decide which projects get evidence.
+		return result, ErrRateLimit
 	}
 	if err := e.metadata(ctx, r); err != nil {
 		return result, err
@@ -157,7 +166,13 @@ func (e *EvidenceClient) Collect(ctx context.Context, r domain.Repository) (appl
 		return application.EvidenceResult{}, err
 	}
 	final, err := e.pin(ctx, r)
-	if err != nil || final != pin {
+	if err != nil {
+		if e.publication {
+			return application.EvidenceResult{}, err
+		}
+		return application.EvidenceResult{}, ErrResponse
+	}
+	if final != pin {
 		return application.EvidenceResult{}, ErrResponse
 	}
 	return result, nil

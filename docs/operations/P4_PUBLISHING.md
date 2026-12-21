@@ -32,7 +32,7 @@ Owner must authenticate and record the following before merging/activating:
    PROFILE_ENGINE_APP_PRIVATE_KEY; set PROFILE_ENGINE_APP_CLIENT_ID there.
    Restrict environment deployment to trusted main. Never put credentials
    in logs, repo, issue, PR, chat or artifacts. Verify exact app installation
-   and token revoke behavior; use owner-controlled recovery. Provision a second private legacy App (metadata read, contents write only), installed on this one repo; use protected main-only environment profile-engine-legacy-publisher, variable PROFILE_ENGINE_LEGACY_APP_CLIENT_ID and secret PROFILE_ENGINE_LEGACY_APP_PRIVATE_KEY. Keep PROFILE_ENGINE_LEGACY_ENABLED false until the legacy App and rules are verified; enable at the controlled cutover so existing analytics remain operational. No credentials to collection.
+   and token revoke behavior; use owner-controlled recovery. Provision a second private legacy App (metadata read, contents write only), installed on this one repo; use protected main-only environment profile-engine-legacy-publisher, variable PROFILE_ENGINE_LEGACY_APP_CLIENT_ID and secret PROFILE_ENGINE_LEGACY_APP_PRIVATE_KEY. Keep PROFILE_ENGINE_LEGACY_ENABLED false until the legacy App and rules are verified; enable at the controlled cutover so existing analytics remain operational. No publisher or legacy credentials to collection.
 5. Keep automatic merge and automatic branch deletion disabled. Require
    squash merges and exact-HEAD review. Verify legacy jobs retain existing
    assets and can update only their own branches. Review workflow source
@@ -55,7 +55,20 @@ Each run independently rediscovers the entire public scope twice, checks
 exact main before/after, and requires equal preflight hashes. Only the digest
 crosses jobs. Both collectors and the manual preview must use
 `enrich --publication` (including the existing prior snapshot if present).
-Offline P3 `enrich` retains its original fallback behavior. Strict mode:
+Ordinary P3 `enrich` remains anonymous with its original fallback behavior.
+The owner-approved quota correction uses only the existing per-job read-only
+Actions token in both independent collection steps and manual preview.
+No PAT, new secret or App scope expansion. Strict mode:
+
+- Require PROFILE_ENGINE_READ_TOKEN in trusted workflows; pass it only to
+  the strict enrichment process and unset it before other subprocesses.
+  The fixed HTTPS GET transport injects the token after URL/method/header
+  checks; it denies non-public/unknown names, repo content before matching
+  public metadata, and evidence reads from the issuing profile repository.
+  Only the public user inventory endpoint is used for discovery. No proxy,
+  redirects, writes or fallback to anonymous on auth failure. The workflow
+  token has repository-limited permissions and expires after the job.
+  Ordinary P3 collection never consumes this variable.
 
 - A successful discovery takes one attempt per page, with the existing
   final-discovery reserve and 55-request/13-request limits. The local
@@ -68,12 +81,12 @@ Offline P3 `enrich` retains its original fallback behavior. Strict mode:
   refs (404/409) must be observed twice with public metadata rechecked;
   an absent release tag, ineligible projects, deterministic local budget,
   bounded optional commit/tree/release responses or verified unsupported
-  content retain conservative evidence fallback. The final anonymous
+  content retain conservative evidence fallback. The final public
   inventory/ref checks and the full digest comparison remain mandatory.
 - Each job logs only the bounded canonical preflight report (baseline IDs,
   three fixed artifact paths, operations and per-artifact SHA-256 hashes)
   plus its full report digest. Failed collections report only fixed reason
-  codes. No raw source payload, artifacts, tokens, or report bytes are
+  codes, distinguishing local_budget_exhausted from remote_rate_limit. No raw source payload, artifacts, tokens, or report bytes are
   transferred between jobs. Compare artifact hashes on mismatch; do not
   weaken the gate or re-use a stale preview. Actual source drift and runner
   rate-limit failures can still block the run safely.

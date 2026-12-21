@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -21,14 +22,19 @@ type evidenceFactory func(config.Profile, bool) (application.SourceEvidence, err
 
 func newEvidence(p config.Profile, publication bool) (application.SourceEvidence, error) {
 	if publication {
+		if token, supplied := os.LookupEnv("PROFILE_ENGINE_READ_TOKEN"); supplied {
+			return github.NewPublicationReadEvidenceClient(p, token)
+		}
 		return github.NewPublicationEvidenceClient(p)
 	}
 	return github.NewEvidenceClient(p)
 }
 func publicationFailure(err error) string {
 	switch err {
-	case github.ErrLimit, github.ErrRateLimit:
-		return "budget_or_rate_limit"
+	case github.ErrLimit:
+		return "local_budget_exhausted"
+	case github.ErrRateLimit:
+		return "remote_rate_limit"
 	case github.ErrStatus, github.ErrRequest:
 		return "upstream_unavailable"
 	case github.ErrResponse, github.ErrPagination, github.ErrVisibility, domain.ErrEvidence:

@@ -52,6 +52,8 @@ jobs:
           architecture: x64
       - name: Independently collect and verify candidate
         id: prepare
+        env:
+          PROFILE_ENGINE_READ_TOKEN: ${{ github.token }}
         run: bash scripts/profile-sync-prepare.sh
 
   publish:
@@ -78,6 +80,8 @@ jobs:
           architecture: x64
       - name: Independently collect and verify candidate
         id: prepare
+        env:
+          PROFILE_ENGINE_READ_TOKEN: ${{ github.token }}
         run: bash scripts/profile-sync-prepare.sh
       - name: Require independent candidate equivalence
         env:
