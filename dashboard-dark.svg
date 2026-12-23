@@ -20,7 +20,7 @@
 <text x="46" y="210" fill="#F8FAFC" font-size="17" font-weight="normal" text-anchor="start">Public commits (365d)</text>
 <text x="450" y="210" fill="#5EEAD4" font-size="18" font-weight="bold" text-anchor="end">511</text>
 <text x="46" y="301" fill="#F8FAFC" font-size="16" font-weight="normal" text-anchor="start">Current streak (days)</text>
-<text x="450" y="301" fill="#5EEAD4" font-size="17" font-weight="bold" text-anchor="end">5</text>
+<text x="450" y="301" fill="#5EEAD4" font-size="17" font-weight="bold" text-anchor="end">0</text>
 <text x="46" y="331" fill="#F8FAFC" font-size="16" font-weight="normal" text-anchor="start">Longest streak (days)</text>
 <text x="450" y="331" fill="#5EEAD4" font-size="17" font-weight="bold" text-anchor="end">6</text>
 <text x="46" y="361" fill="#F8FAFC" font-size="16" font-weight="normal" text-anchor="start">Active days (365d)</text>

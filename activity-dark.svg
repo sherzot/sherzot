@@ -4,7 +4,7 @@
 <g font-family="Arial, Helvetica, sans-serif">
 <text x="20" y="30" fill="#5EEAD4" font-size="19" text-anchor="start">Commit Activity</text>
 <text x="20" y="58" fill="#F8FAFC" font-size="14" text-anchor="start">Current streak (days)</text>
-<text x="460" y="58" fill="#5EEAD4" font-size="14" text-anchor="end">5</text>
+<text x="460" y="58" fill="#5EEAD4" font-size="14" text-anchor="end">0</text>
 <text x="20" y="89" fill="#F8FAFC" font-size="14" text-anchor="start">Longest streak (days)</text>
 <text x="460" y="89" fill="#5EEAD4" font-size="14" text-anchor="end">6</text>
 <text x="20" y="120" fill="#F8FAFC" font-size="14" text-anchor="start">Active days</text>
