@@ -47,7 +47,7 @@ Pinned evidence preview — documentation, planned work, structural artifacts an
 
 ![Featured public repositories — pinned evidence preview](assets/profile-sync/featured.svg)
 
-- [sherzot&#47;ai&#45;business&#45;concierge](https://github.com/sherzot/ai-business-concierge) · TypeScript — Documentation&#58; Loyiha haqida&#59; Documentation&#58; 3 ta modul&#59; Documentation&#58; Hujjatlar
+- [sherzot&#47;ai&#45;business&#45;concierge](https://github.com/sherzot/ai-business-concierge) · TypeScript — Documentation&#58; Technical Stack&#59; Documentation&#58; Project structure&#59; Documentation&#58; Status and verification
 - [sherzot&#47;nexora](https://github.com/sherzot/nexora) · Go — Artifact present&#58; Go module declaration&#59; Documentation&#58; NEXORA&#59; Documentation&#58; Why NEXORA
 
 ### Standard projects
