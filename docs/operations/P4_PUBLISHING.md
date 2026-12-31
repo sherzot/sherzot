@@ -92,7 +92,15 @@ No PAT, new secret or App scope expansion. Strict mode:
   rate-limit failures can still block the run safely.
 
 A no-op creates neither branch nor PR. Existing exact automation
-PR is reused; stale/conflicting PR blocks publication. The App creates a
+PR is reused (`existing_pr`). A single verified older publisher PR returns
+`awaiting_owner_review` with its branch and PR number, without any writes.
+The publisher verifies the PR's bot/repository identity, deterministic ref,
+sole parent, original main ancestry, complete tree and reconstructed artifact
+manifest. This status means review is pending, not that stale evidence is
+approved or that publication occurred. Malformed, duplicate, foreign or
+integrity-invalid automation PRs still fail closed. The no-change, created,
+existing and awaiting-review results are JSON; blocked diagnostics use a
+fixed reason code, with redaction review kept distinct. The App creates a
 review PR, never merges. Verify exact HEAD CI and run a fresh independent
 public source collection before owner approval/merge; compare current
 evidence/candidate with the proposed bytes. If drift or disappearance is

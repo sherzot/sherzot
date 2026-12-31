@@ -29,7 +29,10 @@ func publish(ctx context.Context, args []string, stdout, stderr io.Writer, geten
 }
 
 func publishWith(ctx context.Context, args []string, stdout, stderr io.Writer, getenv func(string) string, factory func(string) (publicationClient, error)) int {
-	fail := func() int { fmt.Fprintln(stderr, "publication blocked; no automatic recovery"); return 1 }
+	fail := func() int {
+		fmt.Fprintln(stderr, `{"status":"blocked","reason":"publication_blocked"}`)
+		return 1
+	}
 	if len(args) != 12 {
 		return fail()
 	}

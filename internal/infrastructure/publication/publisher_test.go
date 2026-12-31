@@ -19,11 +19,13 @@ type pubTransport func(*http.Request) (*http.Response, error)
 func (f pubTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 const (
-	pb = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	pt = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-	pn = "cccccccccccccccccccccccccccccccccccccccc"
-	pc = "dddddddddddddddddddddddddddddddddddddddd"
-	po = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+	pb     = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	pt     = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	pn     = "cccccccccccccccccccccccccccccccccccccccc"
+	pc     = "dddddddddddddddddddddddddddddddddddddddd"
+	po     = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+	ph     = "ffffffffffffffffffffffffffffffffffffffff"
+	phTree = "1212121212121212121212121212121212121212"
 )
 
 func pubCandidate(t *testing.T) application.Candidate {
@@ -40,6 +42,9 @@ type pubFixture struct {
 	mode                string
 	c                   application.Candidate
 	old, want           []treeEntry
+	staleCandidate      application.Candidate
+	staleTree           []treeEntry
+	staleBranch         string
 	branch              string
 }
 
@@ -51,6 +56,22 @@ func pubFake(t *testing.T, mode string, fail int) (*Publisher, *pubFixture) {
 	f.want = append([]treeEntry{}, f.old...)
 	for _, a := range c.Artifacts {
 		f.want = append(f.want, treeEntry{a.Path, "100644", "blob", blobSHA(a.Content)})
+	}
+	staleArtifacts := append([]application.Artifact{}, c.Artifacts...)
+	staleArtifacts[0].Content = []byte("previous candidate")
+	var err error
+	f.staleCandidate, err = application.NewCandidate(staleArtifacts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prior := pb
+	if strings.HasPrefix(mode, "archived_") {
+		prior = ph
+	}
+	f.staleBranch = automationPrefix + prior + "-" + sum(f.staleCandidate.Manifest)
+	f.staleTree = append([]treeEntry{}, f.old...)
+	for _, a := range f.staleCandidate.Artifacts {
+		f.staleTree = append(f.staleTree, treeEntry{a.Path, "100644", "blob", blobSHA(a.Content)})
 	}
 	if mode == "no_change" {
 		f.old = append([]treeEntry{}, f.want...)
@@ -81,6 +102,7 @@ func pubFake(t *testing.T, mode string, fail int) (*Publisher, *pubFixture) {
 		repo := repoIdentity{profileRepoID, "sherzot/sherzot", false}
 		makePR := func() pull {
 			var x pull
+			x.User = pullAuthor{publisherBotID, publisherBotLogin, "Bot"}
 			x.Number = 22
 			x.State = "open"
 			x.Head.Ref = f.branch
@@ -132,23 +154,77 @@ func pubFake(t *testing.T, mode string, fail int) (*Publisher, *pubFixture) {
 			return response(200, commitObject{SHA: pb, Tree: object{pt}})
 		case path == "/git/trees/"+pt:
 			return response(200, treeResponse{SHA: pt, Tree: f.old, Truncated: mode == "truncated"})
+		case path == "/compare/"+ph+"..."+pb:
+			status := "ahead"
+			if mode == "archived_diverged" {
+				status = "diverged"
+			}
+			return response(200, map[string]any{"status": status, "ahead_by": 1, "behind_by": 0, "base_commit": object{ph}, "merge_base_commit": object{ph}})
+		case path == "/git/commits/"+ph:
+			return response(200, commitObject{SHA: ph, Tree: object{phTree}})
+		case path == "/git/trees/"+phTree:
+			return response(200, treeResponse{SHA: phTree, Tree: f.old})
 		case path == "/pulls" && r.Method == "GET":
 			x := makePR()
 			switch mode {
-			case "existing":
+			case "existing", "existing_bad_tree":
 				return response(200, []pull{x})
-			case "stale":
+			case "malformed":
 				x.Head.Ref = automationPrefix + "old"
 				return response(200, []pull{x})
 			case "duplicate":
 				return response(200, []pull{x, x})
+			case "foreign":
+				x.Head.Repo.ID = 42
+				return response(200, []pull{x})
+			case "wrong_author":
+				x.User.ID = 42
+				return response(200, []pull{x})
+			case "bot_wrong_namespace":
+				x.Head.Ref = "manual-branch"
+				return response(200, []pull{x})
+			case "manual_pr":
+				x.Head.Ref = "manual-branch"
+				x.User = pullAuthor{42, "owner", "User"}
+				return response(200, []pull{x})
+			}
+			if strings.HasPrefix(mode, "stale_") || strings.HasPrefix(mode, "archived_") {
+				x.Head.Ref = f.staleBranch
+				if mode == "stale_bad_digest" {
+					x.Head.Ref = automationPrefix + pb + "-" + strings.Repeat("1", 64)
+				}
+				return response(200, []pull{x})
 			}
 			return response(200, []pull{})
 		case path == "/git/commits/"+pc:
-			return response(200, commitObject{pc, object{pn}, []object{{pb}}})
+			parent := pb
+			if strings.HasPrefix(mode, "archived_") {
+				parent = ph
+			}
+			if mode == "stale_bad_parent" {
+				parent = po
+			}
+			return response(200, commitObject{pc, object{pn}, []object{{parent}}})
 		case strings.HasPrefix(path, "/git/ref/heads/"+automationPrefix):
-			return response(200, refObject{object{pc}})
+			sha := pc
+			if mode == "stale_ref_drift" {
+				sha = po
+			}
+			return response(200, refObject{object{sha}})
+		case strings.HasPrefix(path, "/git/blobs/") && r.Method == "GET":
+			for _, a := range f.staleCandidate.Artifacts {
+				sha := blobSHA(a.Content)
+				if path == "/git/blobs/"+sha {
+					content := base64.StdEncoding.EncodeToString(a.Content)
+					if mode == "stale_bad_blob" {
+						content = base64.StdEncoding.EncodeToString([]byte("tampered"))
+					}
+					return response(200, map[string]any{"sha": sha, "encoding": "base64", "size": len(a.Content), "content": content})
+				}
+			}
+			return response(404, map[string]string{})
 		case path == "/git/blobs" && r.Method == "POST":
+
 			var x map[string]string
 			_ = json.NewDecoder(r.Body).Decode(&x)
 			raw, err := base64.StdEncoding.DecodeString(x["content"])
@@ -172,8 +248,19 @@ func pubFake(t *testing.T, mode string, fail int) (*Publisher, *pubFixture) {
 			return response(201, object{pn})
 		case path == "/git/trees/"+pn:
 			entries := f.want
-			if mode == "bad_tree" {
+			if mode == "bad_tree" || mode == "existing_bad_tree" {
 				entries = f.old
+			}
+			if strings.HasPrefix(mode, "stale_") || strings.HasPrefix(mode, "archived_") {
+				entries = append([]treeEntry{}, f.staleTree...)
+				switch mode {
+				case "stale_extra_path":
+					entries = append(entries, treeEntry{"unexpected", "100644", "blob", po})
+				case "stale_bad_mode":
+					entries[1].Mode = "120000"
+				case "stale_missing_path":
+					entries = entries[:len(entries)-1]
+				}
 			}
 			return response(200, treeResponse{SHA: pn, Tree: entries})
 		case path == "/git/commits" && r.Method == "POST":
@@ -226,30 +313,57 @@ func TestPublisher(t *testing.T) {
 			}
 		})
 	}
-	for _, mode := range []string{"bad_install", "bad_main_rule", "bad_solo_owner_rule", "bad_ref_rule", "drift", "truncated", "bad_mode", "stale", "bad_bot_rule", "bad_bot_del", "bad_blob", "bad_tree", "bad_commit", "bad_branch", "bad_pr", "duplicate"} {
+	for _, mode := range []string{"bad_install", "bad_main_rule", "bad_solo_owner_rule", "bad_ref_rule", "drift", "truncated", "bad_mode", "malformed", "bad_bot_rule", "bad_bot_del", "bad_blob", "bad_tree", "bad_commit", "bad_branch", "bad_pr", "duplicate", "foreign", "wrong_author", "bot_wrong_namespace", "existing_bad_tree", "stale_bad_digest", "stale_bad_parent", "stale_ref_drift", "stale_bad_blob", "stale_extra_path", "stale_bad_mode", "stale_missing_path", "archived_diverged"} {
 		t.Run(mode, func(t *testing.T) {
 			p, f := pubFake(t, mode, 0)
 			if _, err := p.Publish(ctx, pb, pt, f.c); !errors.Is(err, ErrPublish) {
 				t.Fatal("expected blocked", err)
 			}
-			if mode == "bad_solo_owner_rule" && f.writes != 0 {
-				t.Fatal("invalid governance allowed a write")
+			if (mode == "bad_solo_owner_rule" || mode == "duplicate" || mode == "foreign" || mode == "wrong_author" ||
+				mode == "bot_wrong_namespace" || mode == "malformed" || mode == "existing_bad_tree" ||
+				strings.HasPrefix(mode, "stale_") || strings.HasPrefix(mode, "archived_")) && f.writes != 0 {
+				t.Fatal("invalid governance or PR allowed a write")
 			}
 		})
 	}
-	for _, mode := range []string{"existing", "no_change"} {
+	for _, mode := range []string{"existing", "no_change", "stale_valid", "archived_valid"} {
 		t.Run(mode, func(t *testing.T) {
 			p, f := pubFake(t, mode, 0)
 			r, err := p.Publish(ctx, pb, pt, f.c)
 			want := mode
 			if mode == "existing" {
 				want = "existing_pr"
+			} else if mode != "no_change" {
+				want = "awaiting_owner_review"
+				if r.Branch != f.staleBranch || r.PR != 22 {
+					t.Fatal("wrong review metadata", r)
+				}
 			}
 			if err != nil || r.Status != want || f.writes != 0 {
 				t.Fatal(r, err, f.writes)
 			}
 		})
 	}
+	t.Run("stale_read_failures", func(t *testing.T) {
+		for _, mode := range []string{"stale_valid", "archived_valid"} {
+			p, f := pubFake(t, mode, 0)
+			if r, err := p.Publish(ctx, pb, pt, f.c); err != nil || r.Status != "awaiting_owner_review" {
+				t.Fatal(r, err)
+			}
+			for i := 1; i <= f.calls; i++ {
+				p, fixture := pubFake(t, mode, i)
+				if _, err := p.Publish(ctx, pb, pt, fixture.c); !errors.Is(err, ErrPublish) || fixture.calls != i || fixture.writes != 0 {
+					t.Fatal("did not fail closed", mode, i, err)
+				}
+			}
+		}
+	})
+	t.Run("manual_pr_does_not_block", func(t *testing.T) {
+		p, f := pubFake(t, "manual_pr", 0)
+		if r, err := p.Publish(ctx, pb, pt, f.c); err != nil || r.Status != "created_pr" || f.writes != 7 {
+			t.Fatal(r, err, f.writes)
+		}
+	})
 	t.Run("invalid_candidate", func(t *testing.T) {
 		p, f := pubFake(t, "", 0)
 		f.c.Manifest = []byte("bad")
