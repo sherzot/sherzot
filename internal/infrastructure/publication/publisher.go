@@ -22,6 +22,8 @@ import (
 const repository = "/repos/sherzot/sherzot"
 const automationPrefix = "automation/profile-sync/"
 const profileRepoID = 1483667098
+const publisherBotID = 371455668
+const publisherBotLogin = "sherzot-profile-engine-publisher[bot]"
 
 var ErrPublish = errors.New("publication blocked; inspect governance and candidate")
 
@@ -226,9 +228,16 @@ func identicalTree(a, b map[string]treeEntry) bool {
 	return true
 }
 
+type pullAuthor struct {
+	ID    int    `json:"id"`
+	Login string `json:"login"`
+	Type  string `json:"type"`
+}
+
 type pull struct {
-	Number int    `json:"number"`
-	State  string `json:"state"`
+	User   pullAuthor `json:"user"`
+	Number int        `json:"number"`
+	State  string     `json:"state"`
 	Head   struct {
 		Ref  string       `json:"ref"`
 		SHA  string       `json:"sha"`
@@ -246,39 +255,160 @@ type PublishResult struct {
 	PR     int    `json:"pr,omitempty"`
 }
 
-func (p *Publisher) openPull(ctx context.Context, branch, base string, want map[string]treeEntry) (int, error) {
+// parseAutomationBranch accepts only the deterministic ref format; never use
+// arbitrary PR metadata to build an API path.
+func parseAutomationBranch(ref string) (string, string, bool) {
+	if !strings.HasPrefix(ref, automationPrefix) {
+		return "", "", false
+	}
+	base, digest, ok := strings.Cut(strings.TrimPrefix(ref, automationPrefix), "-")
+	if !ok || !application.ValidGitIdentity(base) || len(digest) != 64 {
+		return "", "", false
+	}
+	decoded, err := hex.DecodeString(digest)
+	if err != nil || hex.EncodeToString(decoded) != digest {
+		return "", "", false
+	}
+	return base, digest, true
+}
+
+func isPublisherPull(r pull, base string) bool {
+	repo := repoIdentity{profileRepoID, "sherzot/sherzot", false}
+	return r.Number > 0 && r.State == "open" &&
+		r.User == (pullAuthor{publisherBotID, publisherBotLogin, "Bot"}) &&
+		r.Head.Repo == repo && r.Base.Repo == repo &&
+		r.Base.Ref == "main" && r.Base.SHA == base && application.ValidGitIdentity(r.Head.SHA)
+}
+
+// archivedBaseline verifies ancestry before accepting an older main base.
+// A stale branch from an unrelated history is not an owner-review state.
+func (p *Publisher) archivedBaseline(ctx context.Context, prior, base string) (map[string]treeEntry, error) {
+	var comparison struct {
+		Status    string       `json:"status"`
+		Ahead     int          `json:"ahead_by"`
+		Behind    int          `json:"behind_by"`
+		Base      commitObject `json:"base_commit"`
+		MergeBase commitObject `json:"merge_base_commit"`
+	}
+	if p.request(ctx, "GET", repository+"/compare/"+prior+"..."+base, nil, &comparison, 200) != nil ||
+		comparison.Status != "ahead" || comparison.Ahead <= 0 || comparison.Behind != 0 ||
+		comparison.Base.SHA != prior || comparison.MergeBase.SHA != prior {
+		return nil, ErrPublish
+	}
+	var c commitObject
+	if p.request(ctx, "GET", repository+"/git/commits/"+prior, nil, &c, 200) != nil ||
+		c.SHA != prior || !application.ValidGitIdentity(c.Tree.SHA) {
+		return nil, ErrPublish
+	}
+	return p.tree(ctx, c.Tree.SHA)
+}
+
+// verifyStaleTree reconstructs the old candidate's manifest from immutable
+// blob bytes, checks every non-artifact leaf against its original baseline,
+// and verifies the three fixed artifact paths and modes.
+func (p *Publisher) verifyStaleTree(ctx context.Context, digest string, before, actual map[string]treeEntry) error {
+	expected := make(map[string]treeEntry, len(before)+3)
+	for k, v := range before {
+		expected[k] = v
+	}
+	var artifacts []application.Artifact
+	for _, path := range []string{application.ReadmePath, application.SVGPath, application.SnapshotPath} {
+		e, ok := actual[path]
+		if !ok || e.Mode != "100644" || e.Type != "blob" {
+			return ErrPublish
+		}
+		if old, ok := before[path]; ok && (old.Mode != "100644" || old.Type != "blob") {
+			return ErrPublish
+		}
+		expected[path] = e
+		var blob struct {
+			SHA      string `json:"sha"`
+			Size     int    `json:"size"`
+			Encoding string `json:"encoding"`
+			Content  string `json:"content"`
+		}
+		if p.request(ctx, "GET", repository+"/git/blobs/"+e.SHA, nil, &blob, 200) != nil ||
+			blob.SHA != e.SHA || blob.Encoding != "base64" || blob.Size <= 0 || blob.Size > application.ArtifactLimit(path) {
+			return ErrPublish
+		}
+		raw, err := base64.StdEncoding.DecodeString(blob.Content)
+		if err != nil || len(raw) != blob.Size || blobSHA(raw) != e.SHA {
+			return ErrPublish
+		}
+		artifacts = append(artifacts, application.Artifact{Path: path, Content: raw})
+	}
+	candidate, err := application.NewCandidate(artifacts)
+	if err != nil || sum(candidate.Manifest) != digest || !identicalTree(actual, expected) || identicalTree(actual, before) {
+		return ErrPublish
+	}
+	return nil
+}
+
+func (p *Publisher) openPull(ctx context.Context, branch, base string, before, want map[string]treeEntry) (PublishResult, error) {
+	fail := func() (PublishResult, error) { return PublishResult{}, ErrPublish }
 	var prs []pull
 	if p.request(ctx, "GET", repository+"/pulls?state=open&base=main&per_page=100", nil, &prs, 200) != nil {
-		return 0, ErrPublish
+		return fail()
 	}
-	n := 0
+	var found *pull
 	for _, r := range prs {
 		if !strings.HasPrefix(r.Head.Ref, automationPrefix) {
+			// The publisher's PR must always use its restricted namespace.
+			if r.User.ID == publisherBotID || r.User.Login == publisherBotLogin {
+				return fail()
+			}
 			continue
 		}
-		if n != 0 || r.Number <= 0 || r.State != "open" || r.Head.Ref != branch || r.Head.Repo.ID != profileRepoID || r.Base.Repo.ID != profileRepoID || r.Base.Ref != "main" || r.Base.SHA != base || !application.ValidGitIdentity(r.Head.SHA) {
-			return 0, ErrPublish
+		if found != nil || !isPublisherPull(r, base) {
+			return fail()
 		}
-		var c commitObject
-		if p.request(ctx, "GET", repository+"/git/commits/"+r.Head.SHA, nil, &c, 200) != nil || c.SHA != r.Head.SHA || len(c.Parents) != 1 || c.Parents[0].SHA != base || !application.ValidGitIdentity(c.Tree.SHA) {
-			return 0, ErrPublish
-		}
-		actual, err := p.tree(ctx, c.Tree.SHA)
-		if err != nil || !identicalTree(actual, want) {
-			return 0, ErrPublish
-		}
-		var ref refObject
-		if p.request(ctx, "GET", repository+"/git/ref/heads/"+branch, nil, &ref, 200) != nil || ref.Object.SHA != r.Head.SHA {
-			return 0, ErrPublish
-		}
-		n = r.Number
+		found = &r
 	}
-	return n, nil
+	if found == nil {
+		return PublishResult{}, nil
+	}
+	r := *found
+	prior, digest, ok := parseAutomationBranch(r.Head.Ref)
+	if !ok {
+		return fail()
+	}
+	var c commitObject
+	if p.request(ctx, "GET", repository+"/git/commits/"+r.Head.SHA, nil, &c, 200) != nil ||
+		c.SHA != r.Head.SHA || len(c.Parents) != 1 || c.Parents[0].SHA != prior || !application.ValidGitIdentity(c.Tree.SHA) {
+		return fail()
+	}
+	actual, err := p.tree(ctx, c.Tree.SHA)
+	if err != nil {
+		return fail()
+	}
+	status := "existing_pr"
+	if r.Head.Ref == branch {
+		if !identicalTree(actual, want) {
+			return fail()
+		}
+	} else {
+		if prior != base {
+			before, err = p.archivedBaseline(ctx, prior, base)
+			if err != nil {
+				return fail()
+			}
+		}
+		if p.verifyStaleTree(ctx, digest, before, actual) != nil {
+			return fail()
+		}
+		status = "awaiting_owner_review"
+	}
+	var ref refObject
+	if p.request(ctx, "GET", repository+"/git/ref/heads/"+r.Head.Ref, nil, &ref, 200) != nil || ref.Object.SHA != r.Head.SHA {
+		return fail()
+	}
+	return PublishResult{status, r.Head.Ref, r.Number}, nil
 }
 
 // Publish accepts independently reconstructed canonical bytes, never mutable
 // stage paths. It only creates a three-path candidate and a review PR on a
-// deterministic, never-reset branch. An existing stale PR fails closed.
+// deterministic, never-reset branch. A verified stale PR awaits owner review;
+// malformed or conflicting PRs still fail closed.
 func (p *Publisher) Publish(ctx context.Context, base, tree string, c application.Candidate) (PublishResult, error) {
 	fail := func() (PublishResult, error) { return PublishResult{}, ErrPublish }
 	if !application.ValidGitIdentity(base) || !application.ValidGitIdentity(tree) {
@@ -311,12 +441,15 @@ func (p *Publisher) Publish(ctx context.Context, base, tree string, c applicatio
 		}
 	}
 	branch := automationPrefix + base + "-" + sum(canonical.Manifest)
-	n, err := p.openPull(ctx, branch, base, want)
+	existing, err := p.openPull(ctx, branch, base, before, want)
 	if err != nil {
 		return fail()
 	}
-	if n != 0 {
-		return PublishResult{"existing_pr", branch, n}, nil
+	if existing.PR != 0 {
+		if p.main(ctx, base, tree) != nil {
+			return fail()
+		}
+		return existing, nil
 	}
 	if len(changes) == 0 {
 		return PublishResult{Status: "no_change"}, nil
@@ -379,7 +512,7 @@ func (p *Publisher) Publish(ctx context.Context, base, tree string, c applicatio
 		return fail()
 	}
 	var pr pull
-	if p.request(ctx, "POST", repository+"/pulls", map[string]string{"title": "Refresh verified public project profile", "head": branch, "base": "main", "body": "Deterministic public evidence candidate. Owner review, exact-HEAD CI and fresh public source verification are mandatory before squash merge. No automatic merge."}, &pr, 201) != nil || pr.Number <= 0 || pr.State != "open" || pr.Head.SHA != cmt.SHA || pr.Head.Ref != branch || pr.Head.Repo.ID != profileRepoID || pr.Base.Repo.ID != profileRepoID || pr.Base.Ref != "main" || pr.Base.SHA != base {
+	if p.request(ctx, "POST", repository+"/pulls", map[string]string{"title": "Refresh verified public project profile", "head": branch, "base": "main", "body": "Deterministic public evidence candidate. Owner review, exact-HEAD CI and fresh public source verification are mandatory before squash merge. No automatic merge."}, &pr, 201) != nil || !isPublisherPull(pr, base) || pr.Head.SHA != cmt.SHA || pr.Head.Ref != branch {
 		return fail()
 	}
 	return PublishResult{"created_pr", branch, pr.Number}, nil
