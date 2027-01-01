@@ -46,7 +46,10 @@ Supersedes ADR-010's stable bot ref assumption; preserves ADR-008/009/011/012.
   older publisher PR yields `awaiting_owner_review` without any writes.
   Its deterministic ref, bot and repository identities, sole parent,
   ancestral baseline, immutable artifact bytes/manifest and complete tree
-  must validate. Malformed, foreign or conflicting automation PRs fail
+  must validate. Existing PR metadata may retain the original base SHA
+  or report current main; neither substitutes for verified ancestry and
+  the final main recheck. New PR creation requires the current main SHA.
+  Malformed, foreign or conflicting automation PRs fail
   closed. Owner closes or resolves stale candidates without branch deletion
   or forced updates.
 - Keep a separate existing legacy metrics/output path. Only fixed SVGs,

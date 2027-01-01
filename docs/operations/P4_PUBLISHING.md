@@ -96,8 +96,13 @@ PR is reused (`existing_pr`). A single verified older publisher PR returns
 `awaiting_owner_review` with its branch and PR number, without any writes.
 The publisher verifies the PR's bot/repository identity, deterministic ref,
 sole parent, original main ancestry, complete tree and reconstructed artifact
-manifest. This status means review is pending, not that stale evidence is
-approved or that publication occurred. Malformed, duplicate, foreign or
+manifest. For an existing automation PR, GitHub may report the original
+branch baseline in `base.sha` even after `main` advances, or the live tip.
+Only those two exact SHAs are accepted; the original baseline must match
+the sole candidate parent and be proven ancestral to current main, whose
+ref/tree are rechecked. New PR creation still requires the current main
+SHA exactly. This status means review is pending, not that stale evidence
+is approved or that publication occurred. Malformed, duplicate, foreign or
 integrity-invalid automation PRs still fail closed. The no-change, created,
 existing and awaiting-review results are JSON; blocked diagnostics use a
 fixed reason code, with redaction review kept distinct. The App creates a
