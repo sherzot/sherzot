@@ -359,7 +359,12 @@ func (p *Publisher) openPull(ctx context.Context, branch, base string, before, w
 			}
 			continue
 		}
-		if found != nil || !isPublisherPull(r, base) {
+		// An existing PR can retain the creation-time base SHA after main
+		// advances. Accept only the live base or the deterministic ref's
+		// original base here; ancestry, sole parent, artifact bytes, tree
+		// and current main are still verified before a read-only result.
+		prior, _, ok := parseAutomationBranch(r.Head.Ref)
+		if found != nil || !ok || (!isPublisherPull(r, base) && !isPublisherPull(r, prior)) {
 			return fail()
 		}
 		found = &r

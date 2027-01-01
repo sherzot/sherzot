@@ -42,6 +42,7 @@ type pubFixture struct {
 	mode                string
 	c                   application.Candidate
 	old, want           []treeEntry
+	archived            []treeEntry
 	staleCandidate      application.Candidate
 	staleTree           []treeEntry
 	staleBranch         string
@@ -69,9 +70,16 @@ func pubFake(t *testing.T, mode string, fail int) (*Publisher, *pubFixture) {
 		prior = ph
 	}
 	f.staleBranch = automationPrefix + prior + "-" + sum(f.staleCandidate.Manifest)
+	f.archived = append([]treeEntry{}, f.old...)
 	f.staleTree = append([]treeEntry{}, f.old...)
 	for _, a := range f.staleCandidate.Artifacts {
 		f.staleTree = append(f.staleTree, treeEntry{a.Path, "100644", "blob", blobSHA(a.Content)})
+	}
+	// Simulate main advancing with a code-only change after the old PR.
+	if prior != pb {
+		newLeaf := treeEntry{"publisher.go", "100644", "blob", ph}
+		f.old = append(f.old, newLeaf)
+		f.want = append(f.want, newLeaf)
 	}
 	if mode == "no_change" {
 		f.old = append([]treeEntry{}, f.want...)
@@ -156,18 +164,21 @@ func pubFake(t *testing.T, mode string, fail int) (*Publisher, *pubFixture) {
 			return response(200, treeResponse{SHA: pt, Tree: f.old, Truncated: mode == "truncated"})
 		case path == "/compare/"+ph+"..."+pb:
 			status := "ahead"
-			if mode == "archived_diverged" {
+			if mode == "archived_diverged" || mode == "archived_original_base_diverged" {
 				status = "diverged"
 			}
 			return response(200, map[string]any{"status": status, "ahead_by": 1, "behind_by": 0, "base_commit": object{ph}, "merge_base_commit": object{ph}})
 		case path == "/git/commits/"+ph:
 			return response(200, commitObject{SHA: ph, Tree: object{phTree}})
 		case path == "/git/trees/"+phTree:
-			return response(200, treeResponse{SHA: phTree, Tree: f.old})
+			return response(200, treeResponse{SHA: phTree, Tree: f.archived})
 		case path == "/pulls" && r.Method == "GET":
 			x := makePR()
 			switch mode {
-			case "existing", "existing_bad_tree":
+			case "existing", "existing_bad_tree", "existing_wrong_base":
+				if mode == "existing_wrong_base" {
+					x.Base.SHA = ph
+				}
 				return response(200, []pull{x})
 			case "malformed":
 				x.Head.Ref = automationPrefix + "old"
@@ -190,6 +201,16 @@ func pubFake(t *testing.T, mode string, fail int) (*Publisher, *pubFixture) {
 			}
 			if strings.HasPrefix(mode, "stale_") || strings.HasPrefix(mode, "archived_") {
 				x.Head.Ref = f.staleBranch
+				// GitHub may report the PR creation-time base instead of the live tip.
+				if strings.HasPrefix(mode, "archived_original_base") {
+					x.Base.SHA = ph
+				}
+				switch mode {
+				case "archived_unrelated_base":
+					x.Base.SHA = po
+				case "archived_missing_base":
+					x.Base.SHA = ""
+				}
 				if mode == "stale_bad_digest" {
 					x.Head.Ref = automationPrefix + pb + "-" + strings.Repeat("1", 64)
 				}
@@ -201,13 +222,13 @@ func pubFake(t *testing.T, mode string, fail int) (*Publisher, *pubFixture) {
 			if strings.HasPrefix(mode, "archived_") {
 				parent = ph
 			}
-			if mode == "stale_bad_parent" {
+			if mode == "stale_bad_parent" || mode == "archived_original_base_wrong_parent" {
 				parent = po
 			}
 			return response(200, commitObject{pc, object{pn}, []object{{parent}}})
 		case strings.HasPrefix(path, "/git/ref/heads/"+automationPrefix):
 			sha := pc
-			if mode == "stale_ref_drift" {
+			if mode == "stale_ref_drift" || mode == "archived_original_base_ref_drift" {
 				sha = po
 			}
 			return response(200, refObject{object{sha}})
@@ -216,7 +237,7 @@ func pubFake(t *testing.T, mode string, fail int) (*Publisher, *pubFixture) {
 				sha := blobSHA(a.Content)
 				if path == "/git/blobs/"+sha {
 					content := base64.StdEncoding.EncodeToString(a.Content)
-					if mode == "stale_bad_blob" {
+					if mode == "stale_bad_blob" || mode == "archived_original_base_bad_blob" {
 						content = base64.StdEncoding.EncodeToString([]byte("tampered"))
 					}
 					return response(200, map[string]any{"sha": sha, "encoding": "base64", "size": len(a.Content), "content": content})
@@ -290,6 +311,9 @@ func pubFake(t *testing.T, mode string, fail int) (*Publisher, *pubFixture) {
 			if mode == "bad_pr" {
 				pr.Head.SHA = po
 			}
+			if mode == "bad_pr_base" {
+				pr.Base.SHA = ph
+			}
 			return response(201, pr)
 		}
 		t.Fatalf("unexpected %s %s", r.Method, r.URL.Path)
@@ -313,20 +337,20 @@ func TestPublisher(t *testing.T) {
 			}
 		})
 	}
-	for _, mode := range []string{"bad_install", "bad_main_rule", "bad_solo_owner_rule", "bad_ref_rule", "drift", "truncated", "bad_mode", "malformed", "bad_bot_rule", "bad_bot_del", "bad_blob", "bad_tree", "bad_commit", "bad_branch", "bad_pr", "duplicate", "foreign", "wrong_author", "bot_wrong_namespace", "existing_bad_tree", "stale_bad_digest", "stale_bad_parent", "stale_ref_drift", "stale_bad_blob", "stale_extra_path", "stale_bad_mode", "stale_missing_path", "archived_diverged"} {
+	for _, mode := range []string{"bad_install", "bad_main_rule", "bad_solo_owner_rule", "bad_ref_rule", "drift", "truncated", "bad_mode", "malformed", "bad_bot_rule", "bad_bot_del", "bad_blob", "bad_tree", "bad_commit", "bad_branch", "bad_pr", "bad_pr_base", "duplicate", "foreign", "wrong_author", "bot_wrong_namespace", "existing_bad_tree", "existing_wrong_base", "stale_bad_digest", "stale_bad_parent", "stale_ref_drift", "stale_bad_blob", "stale_extra_path", "stale_bad_mode", "stale_missing_path", "archived_diverged", "archived_unrelated_base", "archived_missing_base", "archived_original_base_diverged", "archived_original_base_wrong_parent", "archived_original_base_ref_drift", "archived_original_base_bad_blob"} {
 		t.Run(mode, func(t *testing.T) {
 			p, f := pubFake(t, mode, 0)
 			if _, err := p.Publish(ctx, pb, pt, f.c); !errors.Is(err, ErrPublish) {
 				t.Fatal("expected blocked", err)
 			}
 			if (mode == "bad_solo_owner_rule" || mode == "duplicate" || mode == "foreign" || mode == "wrong_author" ||
-				mode == "bot_wrong_namespace" || mode == "malformed" || mode == "existing_bad_tree" ||
+				mode == "bot_wrong_namespace" || mode == "malformed" || mode == "existing_bad_tree" || mode == "existing_wrong_base" ||
 				strings.HasPrefix(mode, "stale_") || strings.HasPrefix(mode, "archived_")) && f.writes != 0 {
 				t.Fatal("invalid governance or PR allowed a write")
 			}
 		})
 	}
-	for _, mode := range []string{"existing", "no_change", "stale_valid", "archived_valid"} {
+	for _, mode := range []string{"existing", "no_change", "stale_valid", "archived_valid", "archived_original_base"} {
 		t.Run(mode, func(t *testing.T) {
 			p, f := pubFake(t, mode, 0)
 			r, err := p.Publish(ctx, pb, pt, f.c)
@@ -345,7 +369,7 @@ func TestPublisher(t *testing.T) {
 		})
 	}
 	t.Run("stale_read_failures", func(t *testing.T) {
-		for _, mode := range []string{"stale_valid", "archived_valid"} {
+		for _, mode := range []string{"stale_valid", "archived_valid", "archived_original_base"} {
 			p, f := pubFake(t, mode, 0)
 			if r, err := p.Publish(ctx, pb, pt, f.c); err != nil || r.Status != "awaiting_owner_review" {
 				t.Fatal(r, err)
