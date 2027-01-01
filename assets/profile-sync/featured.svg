@@ -6,8 +6,9 @@
 <g>
 <rect x="40" y="80" width="1040" height="215" rx="16" fill="#102B35"/>
 <text x="65" y="127" font-family="Arial,Helvetica,sans-serif" font-size="28" font-weight="700" fill="#FFFFFF">ai-business-concierge</text>
-<text x="65" y="156" font-family="Arial,Helvetica,sans-serif" font-size="18" font-weight="400" fill="#CBD5E1">Documentation: Loyiha haqida; Documentation: </text>
-<text x="65" y="179" font-family="Arial,Helvetica,sans-serif" font-size="18" font-weight="400" fill="#CBD5E1">3 ta modul; Documentation: Hujjatlar</text>
+<text x="65" y="156" font-family="Arial,Helvetica,sans-serif" font-size="18" font-weight="400" fill="#CBD5E1">Documentation: Technical Stack; Documentation</text>
+<text x="65" y="179" font-family="Arial,Helvetica,sans-serif" font-size="18" font-weight="400" fill="#CBD5E1">: Project structure; Documentation: Status an</text>
+<text x="65" y="202" font-family="Arial,Helvetica,sans-serif" font-size="18" font-weight="400" fill="#CBD5E1">d verification</text>
 </g>
 <g>
 <rect x="40" y="310" width="1040" height="215" rx="16" fill="#102B35"/>
